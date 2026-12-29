@@ -111,6 +111,18 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 		const artifactReviewer = artifact.roles.find((role) => role.name === "reviewer");
 		assert.equal(artifactReviewer?.enabled, false);
 		assert.equal(artifactReviewer?.instructions, "User body.");
+		writeFileSync(
+			dirs.PI_ROAM_ROLES_SETTINGS,
+			JSON.stringify({ retry: { modelFallback: true, fallbackChains: { "console-ollama-cloud/*": [1] } } }),
+		);
+		const broken = catalog.readCatalog();
+		assert.equal(broken.roles.length, 6);
+		assert.equal(broken.roles.find((role) => role.name === "reviewer")?.fallbackModel, undefined);
+		assert.ok(
+			broken.findings.some(
+				(finding) => finding.file === dirs.PI_ROAM_ROLES_SETTINGS && finding.message.includes("fallbackChains"),
+			),
+		);
 		catalog.writeDisabled(["explorer"]);
 		const settings = JSON.parse(readFileSync(dirs.PI_ROAM_ROLES_SETTINGS, "utf8")) as {
 			retry?: { modelFallback?: boolean };
