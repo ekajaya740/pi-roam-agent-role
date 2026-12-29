@@ -25,6 +25,14 @@ export default defineFacet((host) => {
 				[`POST ${TOGGLE_PATH}`]: {
 					public: true,
 					handler: async (request) => {
+						// A public route must not let another site flip roles through loopback: a cross-origin post or a
+						// form-encoded one is refused; the app sends same-origin JSON.
+						const origin = request.headers.get("origin");
+						if (origin !== null && origin !== request.origin)
+							return { kind: "error", status: 403, message: "cross-origin request refused" };
+						const type = request.headers.get("content-type")?.toLowerCase() ?? "";
+						if (!type.startsWith("application/json"))
+							return { kind: "error", status: 415, message: "content-type must be application/json" };
 						const body = await request.json();
 						if (typeof body !== "object" || body === null || Array.isArray(body))
 							return { kind: "error", status: 400, message: "body must be an object" };
