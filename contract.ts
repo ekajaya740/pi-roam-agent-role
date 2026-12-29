@@ -1,0 +1,10 @@
+// The role app and its catalog route: names shared by the server and the page, made by the plugin so both import
+// them without a cycle.
+import { rolePlugin } from "./plugin.ts";
+
+/** The Roles app. */
+export const RoleApp = rolePlugin.app("app");
+
+/** Where the page reads the resolved catalog and writes the disabled list. */
+export const CATALOG_PATH = rolePlugin.route("catalog");
+export const TOGGLE_PATH = rolePlugin.route("toggle");
