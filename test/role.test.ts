@@ -80,15 +80,27 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 		);
 		writeFileSync(
 			join(dirs.PI_ROAM_ROLES_DIR, "reviewer.md"),
-			"---\nformat: 1\nname: reviewer\ndescription: User.\n---\nUser body.\n",
+			"---\nformat: 1\nname: reviewer\ndescription: User.\nmodel: console-ollama-cloud/deepseek\n---\nUser body.\n",
 		);
-		writeFileSync(dirs.PI_ROAM_ROLES_SETTINGS, JSON.stringify({ disabled: ["reviewer"] }));
+		writeFileSync(
+			dirs.PI_ROAM_ROLES_SETTINGS,
+			JSON.stringify({
+				disabled: ["reviewer"],
+				retry: {
+					modelFallback: true,
+					fallbackChains: {
+						"console-ollama-cloud/*": ["console-ollama-cloud/deepseek", "opencode/*"],
+					},
+				},
+			}),
+		);
 		const catalog = await import("../catalog.ts");
 		const resolved = catalog.readCatalog();
 		assert.equal(resolved.roles.length, 6);
 		const reviewer = resolved.roles.find((role) => role.name === "reviewer");
 		assert.equal(reviewer?.description, "User.");
 		assert.equal(reviewer?.enabled, false);
+		assert.equal(reviewer?.fallbackModel, "opencode/deepseek");
 		assert.equal(resolved.roles.filter((role) => role.name === "reviewer").length, 1);
 		catalog.refresh();
 		const artifact = JSON.parse(readFileSync(dirs.PI_ROAM_ROLES_CATALOG, "utf8")) as {
@@ -99,10 +111,37 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 		const artifactReviewer = artifact.roles.find((role) => role.name === "reviewer");
 		assert.equal(artifactReviewer?.enabled, false);
 		assert.equal(artifactReviewer?.instructions, "User body.");
+		catalog.writeDisabled(["explorer"]);
+		const settings = JSON.parse(readFileSync(dirs.PI_ROAM_ROLES_SETTINGS, "utf8")) as {
+			retry?: { modelFallback?: boolean };
+		};
+		assert.equal(settings.retry?.modelFallback, true);
 		const skill = readFileSync(dirs.PI_ROAM_ROLES_SKILL, "utf8");
 		assert.match(skill, /name: pi-roam-roles/);
 		assert.doesNotMatch(skill, /- \*\*reviewer\*\*/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+
+test("a fallback chain matches the role name before its provider wildcard", async () => {
+	const { fallbackFor } = await import("../catalog.ts");
+	const role = {
+		name: "reviewer",
+		description: "Reviews.",
+		tools: undefined,
+		model: "a/model",
+		thinkingLevel: undefined,
+		output: undefined,
+		instructions: "Review.",
+		path: "/tmp/reviewer.md",
+		source: "user" as const,
+	};
+	assert.equal(
+		fallbackFor({ modelFallback: true, fallbackChains: { "a/*": ["b/*"], reviewer: ["a/model", "c/other"] } }, role),
+		"c/other",
+	);
+	assert.equal(fallbackFor({ modelFallback: false, fallbackChains: { "a/*": ["b/*"] } }, role), undefined);
+	assert.equal(fallbackFor({ modelFallback: true, fallbackChains: {} }, role), undefined);
+	assert.equal(fallbackFor({ modelFallback: true, fallbackChains: { "a/*": ["b/*"] } }, role), "b/model");
 });

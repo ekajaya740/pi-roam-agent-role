@@ -13,7 +13,17 @@ export type Catalog = {
 	readonly findings: readonly Finding[];
 };
 
-export type CatalogRole = Role & { readonly enabled: boolean };
+export type CatalogRole = Role & {
+	readonly enabled: boolean;
+	/** The model to retry with if the role's own model is unavailable, resolved from `retry.fallbackChains`. */
+	readonly fallbackModel?: string;
+};
+
+/** `roles.json`'s retry block, shaped like omp's `retry.modelFallback` and `retry.fallbackChains`. */
+export type RetrySettings = {
+	readonly modelFallback?: boolean;
+	readonly fallbackChains?: Readonly<Record<string, readonly string[]>>;
+};
 
 const HOME = homedir();
 
@@ -43,23 +53,99 @@ export function installBundled(): void {
 	}
 }
 
-/** The disabled names from `roles.json`, or none when the file is absent or unreadable. */
-export function disabledNames(): string[] {
-	if (!existsSync(paths.settings)) return [];
+/** `roles.json` as read; an absent or malformed file is an empty object. */
+function readSettings(): Record<string, unknown> {
+	if (!existsSync(paths.settings)) return {};
 	try {
-		const parsed = JSON.parse(readFileSync(paths.settings, "utf8")) as { disabled?: unknown };
-		return Array.isArray(parsed.disabled)
-			? parsed.disabled.filter((name): name is string => typeof name === "string")
-			: [];
+		const parsed = JSON.parse(readFileSync(paths.settings, "utf8")) as unknown;
+		return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+			? (parsed as Record<string, unknown>)
+			: {};
 	} catch {
-		return [];
+		return {};
 	}
 }
 
-/** Writes the disabled names atomically. */
+/** The disabled names from `roles.json`, or none when the file is absent or unreadable. */
+export function disabledNames(): string[] {
+	const parsed = readSettings();
+	return Array.isArray(parsed.disabled)
+		? parsed.disabled.filter((name): name is string => typeof name === "string")
+		: [];
+}
+
+/** Writes the disabled names atomically, keeping every other setting. */
 export function writeDisabled(names: readonly string[]): void {
+	const settings = readSettings();
+	settings.disabled = [...new Set(names)].sort();
 	mkdirSync(dirname(paths.settings), { recursive: true });
-	atomicWrite(paths.settings, `${JSON.stringify({ disabled: [...new Set(names)].sort() }, null, "\t")}\n`);
+	atomicWrite(paths.settings, `${JSON.stringify(settings, null, "\t")}\n`);
+}
+
+/** The retry block, with findings for a malformed one. */
+function retrySettings(settings: Record<string, unknown>, findings: Finding[]): RetrySettings {
+	const raw = settings.retry;
+	if (raw === undefined) return {};
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+		findings.push({ file: paths.settings, level: "error", message: "retry must be an object" });
+		return {};
+	}
+	const retry = raw as Record<string, unknown>;
+	if (retry.modelFallback !== undefined && typeof retry.modelFallback !== "boolean")
+		findings.push({ file: paths.settings, level: "error", message: "retry.modelFallback must be a boolean" });
+	const fallbackChains: Record<string, string[]> = {};
+	if (retry.fallbackChains !== undefined) {
+		if (
+			typeof retry.fallbackChains !== "object" ||
+			retry.fallbackChains === null ||
+			Array.isArray(retry.fallbackChains)
+		) {
+			findings.push({ file: paths.settings, level: "error", message: "retry.fallbackChains must be an object" });
+		} else {
+			for (const [key, chain] of Object.entries(retry.fallbackChains)) {
+				if (
+					key.trim() === "" ||
+					!Array.isArray(chain) ||
+					chain.some((model) => typeof model !== "string" || !model.includes("/"))
+				) {
+					findings.push({
+						file: paths.settings,
+						level: "error",
+						message: `retry.fallbackChains.${key} must be a list of provider/model or provider/* selectors`,
+					});
+					continue;
+				}
+				fallbackChains[key] = chain;
+			}
+		}
+	}
+	return {
+		modelFallback: typeof retry.modelFallback === "boolean" ? retry.modelFallback : undefined,
+		fallbackChains,
+	};
+}
+
+/** The matched chain for a role: its name first, then its model's provider wildcard. */
+function chainFor(retry: RetrySettings, role: Role): readonly string[] | undefined {
+	const chains = retry.fallbackChains;
+	if (chains === undefined || role.model === undefined) return undefined;
+	const exact = chains[role.name];
+	if (Array.isArray(exact)) return exact;
+	const provider = role.model.split("/", 1)[0];
+	const wildcard = provider === undefined ? undefined : chains[`${provider}/*`];
+	return Array.isArray(wildcard) ? wildcard : undefined;
+}
+
+/** The first usable fallback for a role, with a destination `provider/*` keeping the role's model id. */
+export function fallbackFor(retry: RetrySettings, role: Role): string | undefined {
+	if (retry.modelFallback !== true || role.model === undefined) return undefined;
+	const modelId = role.model.slice(role.model.indexOf("/") + 1);
+	for (const candidate of chainFor(retry, role) ?? []) {
+		const target = candidate.slice(0, candidate.indexOf("/"));
+		const resolved = candidate.endsWith("/*") ? `${target}/${modelId}` : candidate;
+		if (resolved !== role.model) return resolved;
+	}
+	return undefined;
 }
 
 /** Reads one layer, reporting unreadable files instead of throwing. */
@@ -113,10 +199,19 @@ export function readCatalog(): Catalog {
 		}
 		byName.set(role.name, role);
 	}
+	const settings = readSettings();
+	const retry = retrySettings(settings, findings);
 	const disabled = new Set(disabledNames());
 	const roles = [...byName.values()]
 		.sort((left, right) => left.name.localeCompare(right.name))
-		.map((role) => ({ ...role, enabled: !disabled.has(role.name) }));
+		.map((role) => {
+			const fallbackModel = fallbackFor(retry, role);
+			return {
+				...role,
+				enabled: !disabled.has(role.name),
+				...(fallbackModel === undefined ? {} : { fallbackModel }),
+			};
+		});
 	return { format: 1, generatedAt: new Date().toISOString(), roles, findings };
 }
 
@@ -133,6 +228,7 @@ export function skillText(catalog: Catalog): string {
 		const details = [
 			role.tools === undefined ? "tools: full access" : `tools: ${role.tools.join(", ")}`,
 			role.model === undefined ? undefined : `model: ${role.model}`,
+			role.fallbackModel === undefined ? undefined : `fallback: ${role.fallbackModel}`,
 			role.thinkingLevel === undefined ? undefined : `thinking: ${role.thinkingLevel}`,
 		].filter((item): item is string => item !== undefined);
 		return `- **${role.name}** — ${role.description} (${details.join("; ")})\n  File: \`${role.path}\``;
@@ -148,6 +244,9 @@ Roles are Markdown presets. Read a role's file, then spawn it with the native su
 followed by the task as \`task\`. The role's tools are its hard boundary; omit them and the subagent has full access.
 
 Prefer a matching role before doing the work yourself.
+
+If a role has a \`fallback\` model and Pi rejects its primary model, retry the same spawn once with the fallback.
+A role without one inherits the caller's model.
 
 ${roles.length === 0 ? "No roles are enabled." : lines.join("\n")}
 

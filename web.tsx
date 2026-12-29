@@ -11,6 +11,7 @@ type CatalogRole = {
 	readonly description: string;
 	readonly tools?: readonly string[];
 	readonly model?: string;
+	readonly fallbackModel?: string;
 	readonly thinkingLevel?: string;
 	readonly path: string;
 	readonly source: "user" | "bundled";
@@ -86,6 +87,7 @@ function RolesApp() {
 					<Text>
 						{role.tools === undefined ? "tools: full access" : `tools: ${role.tools.join(", ")}`}
 						{role.model === undefined ? "" : ` · model: ${role.model}`}
+						{role.fallbackModel === undefined ? "" : ` · fallback: ${role.fallbackModel}`}
 						{role.source === "user" ? " · user" : " · bundled"}
 					</Text>
 					<Text>{role.path}</Text>

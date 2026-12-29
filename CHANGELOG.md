@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0]
+
+### Added
+
+- `retry.modelFallback` and `retry.fallbackChains` in `roles.json`, matching omp's shape.
+- Exact role-name and provider-wildcard chains; `provider/*` destinations keep the model id.
+- Resolved `fallbackModel` in the catalog, the skill and the Roles page.
+- Disable toggles preserve the retry settings.
+
 ## [0.1.0]
 
 ### Added

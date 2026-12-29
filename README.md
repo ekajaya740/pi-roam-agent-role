@@ -24,13 +24,38 @@ omp does. `spawns`, `autoloadSkills` and `read-summarize` are rejected because P
 
 - `~/.config/pi/roles/*.md` — user roles.
 - `~/.config/pi/roles/bundled/*.md` — managed copies of this repo's `roles/`.
-- `~/.config/pi/roles.json` — `{ "disabled": ["slug"] }`.
+- `~/.config/pi/roles.json` — the disabled list and the optional `retry` block.
 - `~/.config/pi/roles.catalog.json` — the resolved catalog, read by other plugins as a file contract.
 - `~/.config/pi/skills/pi-roam-roles/roles/SKILL.md` — the roles index skill.
 
 A user role overrides a bundled role of the same name. The plugin refreshes the catalog, skill and page whenever a
 file or the disabled list changes. Files are machine-local: a session on another machine sees the roles installed
 there.
+
+## Fallback models
+
+`roles.json` mirrors omp's retry configuration:
+
+```json
+{
+  "disabled": [],
+  "retry": {
+    "modelFallback": true,
+    "fallbackChains": {
+      "console-ollama-cloud/*": ["opencode/*"],
+      "reviewer": ["provider/model"]
+    }
+  }
+}
+```
+
+A chain is looked up by the role's name first, then by the role model's provider wildcard. The first usable entry
+becomes `fallbackModel` in `roles.catalog.json` and in the roles skill. A destination `provider/*` keeps the role's
+model id and changes only the provider, as omp does: `console-ollama-cloud/deepseek` + `opencode/*` →
+`opencode/deepseek`. A fallback equal to the primary model is skipped.
+
+This plugin never calls `spawn`, so it cannot perform omp's automatic retry. The skill tells the spawning agent to
+retry the same spawn once with the fallback when Pi rejects the primary model; enforcement stays with the caller.
 
 ## Install
 
