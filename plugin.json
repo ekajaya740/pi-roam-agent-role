@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ekajaya.role",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"title": "Agent Role",
 	"description": "Markdown role presets for Pi Roam subagents"
 }

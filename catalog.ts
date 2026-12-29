@@ -245,8 +245,9 @@ followed by the task as \`task\`. The role's tools are its hard boundary; omit t
 
 Prefer a matching role before doing the work yourself.
 
-If a role has a \`fallback\` model and Pi rejects its primary model, retry the same spawn once with the fallback.
-A role without one inherits the caller's model.
+When a role lists a fallback, call \`role_spawn_with_fallback\` with its \`model\`, \`fallbackModel\` and the task; the tool
+retries automatically if Pi refuses the primary model. Otherwise call the native subagent spawn. A role without a
+model inherits the caller's model.
 
 ${roles.length === 0 ? "No roles are enabled." : lines.join("\n")}
 

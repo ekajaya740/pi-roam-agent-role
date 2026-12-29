@@ -54,8 +54,10 @@ becomes `fallbackModel` in `roles.catalog.json` and in the roles skill. A destin
 model id and changes only the provider, as omp does: `console-ollama-cloud/deepseek` + `opencode/*` →
 `opencode/deepseek`. A fallback equal to the primary model is skipped.
 
-This plugin never calls `spawn`, so it cannot perform omp's automatic retry. The skill tells the spawning agent to
-retry the same spawn once with the fallback when Pi rejects the primary model; enforcement stays with the caller.
+The plugin also exposes `role_spawn_with_fallback`, a direct tool that delegates to the native subagent spawn and
+retries once with the fallback model when Pi refuses the primary one. It resolves a provider display name to its id
+and passes the native answer through, adding `retried`. When a role has a fallback, the skill tells the agent to call
+this tool instead of spawning bare.
 
 ## Install
 

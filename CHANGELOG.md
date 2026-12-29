@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0]
+
+### Added
+
+- `role_spawn_with_fallback`, a direct tool that delegates to native spawn and retries once with `fallbackModel`.
+- Provider display names resolve to provider ids; wildcard fallbacks keep the model id.
+- The roles skill uses the retry tool when a role has a fallback.
+
 ## [0.2.0]
 
 ### Added
