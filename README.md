@@ -35,10 +35,11 @@ there.
 ## Install
 
 ```sh
-pi-roam plugin install npm:pi-roam-agent-role
+git clone https://github.com/ekajaya740/pi-roam-agent-role
+pi-roam plugin install ./pi-roam-agent-role
 ```
 
-Or during development: `pi-roam plugin install ~/Documents/01-Projects/pi-roam-agent-role`.
+During development: `pi-roam plugin install ~/Documents/01-Projects/pi-roam-agent-role`.
 
 ## Develop
 
