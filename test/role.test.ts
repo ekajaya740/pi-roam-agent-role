@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { parseFrontmatter, toRole } from "../format.ts";
+
+function parsed(text: string) {
+	const result = parseFrontmatter(text);
+	assert.ok(!("error" in result), "error" in result ? result.error : "");
+	return result;
+}
+
+test("a role file maps to a role with its body", () => {
+	const result = toRole(
+		parsed(`---
+format: 1
+name: reviewer
+description: Reviews code.
+tools: [read, grep]
+model: provider/model
+thinkingLevel: medium
+---
+Review it.
+`),
+		"/tmp/roles/reviewer.md",
+		"user",
+	);
+	assert.ok("role" in result);
+	assert.equal(result.role.name, "reviewer");
+	assert.deepEqual(result.role.tools, ["read", "grep"]);
+	assert.equal(result.role.model, "provider/model");
+	assert.equal(result.role.instructions, "Review it.");
+});
+
+test("unsupported omp fields and unknown fields are errors", () => {
+	const result = toRole(
+		parsed(`---
+format: 1
+name: scout
+description: Scout.
+spawns: "*"
+autoloadSkills: [x]
+---
+Body.
+`),
+		"/tmp/scout.md",
+		"user",
+	);
+	assert.ok("findings" in result);
+	const messages = result.findings.map((finding) => finding.message).join("\n");
+	assert.match(messages, /unsupported omp field: spawns/);
+	assert.match(messages, /unsupported omp field: autoloadSkills/);
+});
+
+test("a missing description or body keeps the role out", () => {
+	const result = toRole(parsed(`---\nformat: 1\nname: x\n---\n`), "/tmp/x.md", "user");
+	assert.ok("findings" in result);
+	assert.deepEqual(result.findings.map((finding) => finding.message).sort(), [
+		"body is required",
+		"description is required",
+	]);
+});
+
+test("the catalog layers user over bundled and honors the disabled list", async () => {
+	const root = mkdtempSync(join(tmpdir(), "pi-roles-"));
+	try {
+		const dirs = {
+			PI_ROAM_ROLES_DIR: join(root, "roles"),
+			PI_ROAM_ROLES_SETTINGS: join(root, "roles.json"),
+			PI_ROAM_ROLES_CATALOG: join(root, "roles.catalog.json"),
+			PI_ROAM_ROLES_SKILL: join(root, "skills", "pi-roam-roles", "roles", "SKILL.md"),
+			PI_ROAM_ROLES_BUNDLED: join(import.meta.dirname, "..", "roles"),
+		};
+		Object.assign(process.env, dirs);
+		mkdirSync(join(dirs.PI_ROAM_ROLES_DIR, "bundled"), { recursive: true });
+		writeFileSync(
+			join(dirs.PI_ROAM_ROLES_DIR, "bundled", "reviewer.md"),
+			"---\nformat: 1\nname: reviewer\ndescription: Bundled.\n---\nBundled body.\n",
+		);
+		writeFileSync(
+			join(dirs.PI_ROAM_ROLES_DIR, "reviewer.md"),
+			"---\nformat: 1\nname: reviewer\ndescription: User.\n---\nUser body.\n",
+		);
+		writeFileSync(dirs.PI_ROAM_ROLES_SETTINGS, JSON.stringify({ disabled: ["reviewer"] }));
+		const catalog = await import("../catalog.ts");
+		const resolved = catalog.readCatalog();
+		assert.equal(resolved.roles.length, 6);
+		const reviewer = resolved.roles.find((role) => role.name === "reviewer");
+		assert.equal(reviewer?.description, "User.");
+		assert.equal(reviewer?.enabled, false);
+		assert.equal(resolved.roles.filter((role) => role.name === "reviewer").length, 1);
+		catalog.refresh();
+		const artifact = JSON.parse(readFileSync(dirs.PI_ROAM_ROLES_CATALOG, "utf8")) as {
+			format: number;
+			roles: { name: string; enabled: boolean; instructions: string }[];
+		};
+		assert.equal(artifact.format, 1);
+		const artifactReviewer = artifact.roles.find((role) => role.name === "reviewer");
+		assert.equal(artifactReviewer?.enabled, false);
+		assert.equal(artifactReviewer?.instructions, "User body.");
+		const skill = readFileSync(dirs.PI_ROAM_ROLES_SKILL, "utf8");
+		assert.match(skill, /name: pi-roam-roles/);
+		assert.doesNotMatch(skill, /- \*\*reviewer\*\*/);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
