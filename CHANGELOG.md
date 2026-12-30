@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.9.0]
+
+### Removed
+
+- The composer's Models hub and role switcher: roles are not chosen for a conversation. A conversation keeps Pi's own
+  model and thinking pickers, and roles are routing slots used on demand (`role_for_task`, `role_spawn_with_fallback`,
+  the kind tools). The role chip, the hub, the **Model…** command and the `/model` completion are gone.
+
+### Changed
+
+- Usage statistics record a role actually used: a subagent spawned with `role_spawn_with_fallback` given a `role`
+  (`spawn`). Earlier `picker`, `model` and `session` lines already in `roles.usage.jsonl` stay and are summarized the
+  same way; Clear statistics on the Role stats page empties them.
+
+### Kept
+
+- The Role stats page (Home tile and **Role stats…** command): the role catalog with its toggles, the task lookup and
+  the Usage tab (**By role** / **By session**).
+
 ## [0.8.4]
 
 ### Changed

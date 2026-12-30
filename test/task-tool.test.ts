@@ -127,10 +127,10 @@ test("a disabled role is reported as disabled, and the spawn wrapper refuses it"
 		const answer = record(tool.taskAnswer(catalog, "commit", models, undefined));
 		assert.equal(answer.role, "commit");
 		assert.equal(answer.enabled, false);
-		assert.match(String(answer.note), /disabled on the Roles page/);
+		assert.match(String(answer.note), /disabled on the Role stats page/);
 		const refusedRole = spawn.roleRoute("commit", catalog);
 		assert.ok("error" in refusedRole);
-		assert.match(refusedRole.error, /disabled on the Roles page/);
+		assert.match(refusedRole.error, /disabled on the Role stats page/);
 	} finally {
 		writeFileSync(dirs.PI_ROAM_ROLES_SETTINGS, JSON.stringify({}));
 	}

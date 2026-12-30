@@ -82,13 +82,3 @@ test("stemming makes plural and gerund forms agree", () => {
 	assert.equal(stem("generate"), stem("generation"));
 	assert.equal(stem("planning"), stem("plan"));
 });
-
-test("the composer's /model command ignores the editor's zero-width spaces and outer spaces", async () => {
-	const { isModelCommand } = await import("../model-command.ts");
-	assert.equal(isModelCommand("/model"), true);
-	assert.equal(isModelCommand(" /model "), true);
-	assert.equal(isModelCommand("\u200b/model\u200b"), true);
-	assert.equal(isModelCommand("/model smol"), false);
-	assert.equal(isModelCommand("/models"), false);
-	assert.equal(isModelCommand("model"), false);
-});
