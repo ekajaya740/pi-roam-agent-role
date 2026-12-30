@@ -11,6 +11,7 @@ import {
 	useCommand,
 	useHeld,
 	useMessages,
+	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -216,6 +217,7 @@ function route(role: Role): string {
 
 /** The composer's role switcher: omp's Roles view in a modal. */
 export function RolePicker({ where }: ComposerButtonProps) {
+	const narrow = useNarrowViewport();
 	const session = where.session;
 	const conversation = where.conversation;
 	const agent = useSessionAgent(session ?? ("" as never), ["model", "settings"]);
@@ -521,6 +523,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 						value={search}
 					/>
 					<span className={styles.count}>{total}</span>
+					<button aria-label="Close" className={styles.headClose} onClick={() => setOpen(false)} type="button">
+						×
+					</button>
 				</header>
 				<div className={styles.body}>
 					<nav className={styles.nav}>
@@ -572,27 +577,35 @@ export function RolePicker({ where }: ComposerButtonProps) {
 												<span>Model</span>
 												<span>Thinking</span>
 											</div>
-											{group.roles.map((role) => (
-												<button
-													className={`${styles.row} ${role.enabled ? "" : styles.off}`}
-													data-active={role.name === shownRole?.name}
-													key={role.name}
-													onClick={() => setDetail(role.name)}
-													type="button"
-												>
-													<span className={styles.name}>
-														<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
-														{role.cycle === undefined ? null : (
-															<span className={styles.chip}>cycle {role.cycle}</span>
-														)}
-														{role.annotation === undefined ? null : (
-															<span className={styles.annotation}>{role.annotation}</span>
-														)}
-													</span>
-													<span className={styles.model}>{route(role)}</span>
-													<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
-												</button>
-											))}
+											{group.roles.map((role) => {
+												const usable = role.enabled && choice(role, rows) !== undefined;
+												return (
+													<button
+														className={`${styles.row} ${role.enabled ? "" : styles.off}`}
+														data-active={!narrow && role.name === shownRole?.name}
+														key={role.name}
+														onClick={() => {
+															// A phone picks at a tap: there is no room for a detail pane and a second press.
+															if (!narrow) setDetail(role.name);
+															else if (usable) pick(role);
+														}}
+														type="button"
+													>
+														<span className={styles.name}>
+															<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
+															{role.cycle === undefined ? null : (
+																<span className={styles.chip}>cycle {role.cycle}</span>
+															)}
+															{role.annotation === undefined ? null : (
+																<span className={styles.annotation}>{role.annotation}</span>
+															)}
+														</span>
+														<span className={styles.model}>{route(role)}</span>
+														<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+														<span className={styles.desc}>{role.description}</span>
+													</button>
+												);
+											})}
 										</div>
 									))}
 								</div>
@@ -625,9 +638,12 @@ export function RolePicker({ where }: ComposerButtonProps) {
 												return (
 													<button
 														className={styles.row}
-														data-active={modelId === shownModelKey}
+														data-active={!narrow && modelId === shownModelKey}
 														key={modelId}
-														onClick={() => setModelPicked(modelId)}
+														onClick={() => {
+															if (!narrow) setModelPicked(modelId);
+															else pickModel(group.row, model);
+														}}
 														type="button"
 													>
 														<span className={styles.name}>{model.name}</span>

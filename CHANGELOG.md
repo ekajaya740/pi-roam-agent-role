@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.3]
+
+### Changed
+
+- The Models hub on a phone is a tap-to-pick list: rows are two lines with the role's description (and the model under
+  the name), the detail pane and footer are gone (a close button sits in the header), and a tap on a role or model
+  applies it at once and closes the hub.
+
 ## [0.7.2]
 
 ### Fixed
