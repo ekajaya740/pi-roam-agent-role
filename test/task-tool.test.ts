@@ -205,16 +205,24 @@ test("installing the bundled roles does not rewrite an unchanged file", () => {
 
 test("a recorded use is appended and summarized per role; clearing empties it", () => {
 	catalogModule.clearUsage();
-	catalogModule.recordUsage({ role: "smol", via: "picker" });
-	catalogModule.recordUsage({ role: "smol", via: "spawn" });
+	catalogModule.recordUsage({ role: "smol", via: "picker", session: "session-a", conversation: "main" });
+	catalogModule.recordUsage({ role: "smol", via: "spawn", session: "session-a" });
 	catalogModule.recordUsage({ role: null, model: "acme/deepseek-v4", via: "model" });
 	const summary = catalogModule.usageSummary();
 	assert.equal(summary.total, 3);
 	const smol = summary.roles.find((row) => row.role === "smol");
 	assert.equal(smol?.uses, 2);
+	assert.equal(smol?.sessions, 1);
 	assert.deepEqual(smol?.byVia, { picker: 1, spawn: 1 });
 	assert.equal(summary.roles.find((row) => row.role === "acme/deepseek-v4")?.uses, 1);
 	assert.equal(summary.roles.find((row) => row.role === "plan")?.uses, 0);
+	const session = summary.sessions.find((row) => row.session === "session-a");
+	assert.equal(session?.total, 2);
+	assert.deepEqual(
+		session?.roles.map((row) => [row.role, row.uses]),
+		[["smol", 2]],
+	);
+	assert.equal(summary.sessions.find((row) => row.session === null)?.total, 1);
 	catalogModule.clearUsage();
 	assert.equal(catalogModule.usageSummary().total, 0);
 });

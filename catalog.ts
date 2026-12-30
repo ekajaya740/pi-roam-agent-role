@@ -343,12 +343,16 @@ export function recordUsage(use: {
 	readonly role: string | null;
 	readonly via: string;
 	readonly model?: string;
+	readonly session?: string;
+	readonly conversation?: string;
 }): UsageEvent {
 	const event: UsageEvent = {
 		at: new Date().toISOString(),
 		role: use.role,
 		via: use.via,
 		...(use.model === undefined ? {} : { model: use.model }),
+		...(use.session === undefined ? {} : { session: use.session }),
+		...(use.conversation === undefined ? {} : { conversation: use.conversation }),
 	};
 	mkdirSync(dirname(paths.usage), { recursive: true });
 	appendFileSync(paths.usage, usageLine(event));

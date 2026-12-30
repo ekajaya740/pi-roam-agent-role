@@ -106,12 +106,21 @@ The plugin records each time a role is used:
 
 - a role picked in the composer's Models hub (`picker`),
 - a direct model picked there (`model`, counted under `provider/model`),
+- a model change made outside the hub (`session`),
 - a subagent spawned with `role_spawn_with_fallback` given a `role` (`spawn`).
 
-Each use is one JSON line appended to `~/.config/pi/roles.usage.jsonl` (`PI_ROAM_ROLES_USAGE` overrides the path). The
-Roles page has a **Usage** tab: every used role, busiest first, with its uses, last use and how it was used, and a
-**Clear statistics** button; every role row in the All/Chat/Kinds tabs also shows its use count. Statistics are
-machine-local, like the role files, and best effort: a failed write never stops a pick or a spawn.
+Each use is one JSON line appended to `~/.config/pi/roles.usage.jsonl` (`PI_ROAM_ROLES_USAGE` overrides the path):
+`at`, `role` (or `model`), `via`, and where it happened: `session` (the session's id) and `conversation`. The Roles
+page has a **Usage** tab with two views:
+
+- **Roles**: every used role, busiest first, with its uses, the number of sessions it was used in, its last use and
+  how it was used;
+- **Sessions**: every session that used a role, most recently used first, named from the session (a use recorded
+  before sessions were kept, or without one, sits under "Session not recorded"), with the roles it used busiest first,
+  each role's uses and how it was used.
+
+The tab also has a **Clear statistics** button; every role row in the All/Chat/Kinds tabs shows its use count.
+Statistics are machine-local, like the role files, and best effort: a failed write never stops a pick or a spawn.
 
 ## Fallback models
 

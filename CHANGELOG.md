@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0]
+
+### Added
+
+- Usage statistics per session: every recorded use carries the session's id and its conversation, written by the
+  composer's Models hub (a role pick, a direct model pick, a model change made outside the hub) and by
+  `role_spawn_with_fallback`. The Roles page's **Usage** tab now has **Roles** and **Sessions** views: Sessions lists
+  every session that used a role, most recently used first, named from the session, with the roles it used busiest
+  first, each role's uses and how it was used; Roles also shows in how many sessions each role was used. Uses recorded
+  before this version (or without a session) are listed under "Session not recorded".
+
 ## [0.7.4]
 
 ### Changed

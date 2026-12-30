@@ -72,8 +72,25 @@ function ModelSource({ query, where, report }: TextSourceProps) {
 	return null;
 }
 
+/** Where a use happened: the session and its conversation, when the composer knows them. */
+function place(
+	session: string | undefined,
+	conversation: string | undefined,
+): { readonly session?: string; readonly conversation?: string } {
+	return {
+		...(session === undefined ? {} : { session }),
+		...(conversation === undefined ? {} : { conversation }),
+	};
+}
+
 /** Records one use for the Roles page's statistics; best effort and never awaited. */
-function recordUse(use: { readonly role?: string; readonly model?: string; readonly via: string }): void {
+function recordUse(use: {
+	readonly role?: string;
+	readonly model?: string;
+	readonly via: string;
+	readonly session?: string;
+	readonly conversation?: string;
+}): void {
 	void fetch(STATS_PATH, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
@@ -220,6 +237,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const narrow = useNarrowViewport();
 	const session = where.session;
 	const conversation = where.conversation;
+	const sessionId = session === undefined ? undefined : String(session);
+	const conversationId = conversation === undefined ? undefined : String(conversation);
 	const agent = useSessionAgent(session ?? ("" as never), ["model", "settings"]);
 	const configure = agent.kind === "ready" ? agent.held.can.configure : undefined;
 	const action = useAction(configure);
@@ -303,8 +322,12 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		// was made (the hub, `/model`, Change model…, another device).
 		if (before === "" || before === signature) return;
 		const [role] = matchedKey === "" ? [] : matchedKey.split(",");
-		recordUse(role !== undefined ? { role, via: "session" } : { model: currentModelKey, via: "session" });
-	}, [signature, matchedKey, currentModelKey]);
+		recordUse({
+			...(role !== undefined ? { role } : { model: currentModelKey }),
+			via: "session",
+			...place(sessionId, conversationId),
+		});
+	}, [signature, matchedKey, currentModelKey, sessionId, conversationId]);
 	const same = (role: Role | undefined): boolean => {
 		if (role === undefined) return false;
 		const target = choice(role, rows);
@@ -388,7 +411,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		}
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
 		recorded.current = `${model.provider}/${model.model}/${model.thinking}`;
-		recordUse({ role: role.name, via: "picker" });
+		recordUse({ role: role.name, via: "picker", ...place(sessionId, conversationId) });
 		setOpen(false);
 	};
 
@@ -411,7 +434,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			),
 		);
 		recorded.current = `${row.provider}/${model.model}/${thinking}`;
-		recordUse({ model: `${row.provider}/${model.model}`, via: "model" });
+		recordUse({ model: `${row.provider}/${model.model}`, via: "model", ...place(sessionId, conversationId) });
 		setOpen(false);
 	};
 

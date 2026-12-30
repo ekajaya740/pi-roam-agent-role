@@ -135,6 +135,11 @@
 	flex-direction: column;
 	gap: 10px;
 }
+.usageList {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
 .usageSummary {
 	display: flex;
 	align-items: center;
@@ -200,6 +205,52 @@
 	padding: 1px 8px;
 	border-radius: var(--semantic-dimension-radius-full);
 	background: var(--semantic-color-background-fill-ghost-neutral);
+}
+.sessionRow {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 14px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+.sessionName {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.sessionUnknown {
+	color: var(--semantic-color-text-secondary);
+	font-style: italic;
+}
+.sessionRoles {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.sessionRole {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.9em;
+}
+.sessionRoleName {
+	flex: 0 0 6em;
+	font-weight: 550;
+	overflow-wrap: anywhere;
+}
+.sessionRole .bar {
+	flex: 1 1 80px;
+}
+.sessionRoleCount {
+	min-width: 2em;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+.sessionRole .viaChips {
+	flex: 0 0 auto;
 }
 .findings {
 	display: flex;

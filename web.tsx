@@ -1,14 +1,22 @@
 // The Roles app: omp's model hub, one row per routing slot. Reads the resolved catalog from the plugin's route and
 // toggles a role's disabled state.
 import { Button, Text } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { AddIcon, appView, Components, command, componentOf, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { defineFacet, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	AddIcon,
+	appView,
+	Components,
+	command,
+	componentOf,
+	useMessages,
+	useTargetNames,
+} from "@earendil-works/pi-roam/v1/web";
 import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { ModelCommand, modelCompletion, RoleFooter, RolePicker } from "./composer.tsx";
 import { CATALOG_PATH, RoleApp, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { RoleUsage, UsageSummary } from "./stats.ts";
+import type { SessionUsage, TotalRoleUsage, UsageSummary } from "./stats.ts";
 import { resolveTask } from "./tasks.ts";
 import styles from "./web.module.css";
 
@@ -31,6 +39,8 @@ type Finding = { readonly file: string; readonly level: "error" | "warning"; rea
 type Catalog = { readonly roles: readonly CatalogRole[]; readonly findings: readonly Finding[] };
 
 type Tab = "all" | "chat" | "kind" | "usage";
+
+type UsageView = "roles" | "sessions";
 
 async function fetchStats(): Promise<UsageSummary> {
 	const response = await fetch(STATS_PATH, { cache: "no-store" });
@@ -72,6 +82,10 @@ function RolesApp() {
 	const [tab, setTab] = useState<Tab>("all");
 	const [task, setTask] = useState("");
 	const [stats, setStats] = useState<UsageSummary | undefined>();
+	const [usageView, setUsageView] = useState<UsageView>("roles");
+	const sessionRows = stats?.sessions ?? [];
+	const sessionIds = sessionRows.map((row) => row.session).filter((id): id is string => id !== null);
+	const names = useTargetNames({ workspaces: sessionIds as unknown as readonly WorkspaceId[] });
 
 	const loadStats = () => {
 		void fetchStats().then(setStats, (reason) => setError(String(reason)));
@@ -152,8 +166,13 @@ function RolesApp() {
 		</Button>
 	);
 	const usesOf = (name: string): number => stats?.roles.find((row) => row.role === name)?.uses ?? 0;
-	const usage: readonly RoleUsage[] = (stats?.roles ?? []).filter((row) => row.uses > 0);
+	const usage: readonly TotalRoleUsage[] = (stats?.roles ?? []).filter((row) => row.uses > 0);
 	const top = usage[0]?.uses ?? 1;
+	const sessionCount = sessionRows.filter((row) => row.session !== null).length;
+	const sessionLabel = (row: SessionUsage): string => {
+		if (row.session === null) return t("noSession");
+		return names.workspaces.get(row.session as WorkspaceId)?.name ?? row.session;
+	};
 	const resolved = task.trim() === "" ? undefined : resolveTask(catalog.roles, task);
 
 	return (
@@ -192,40 +211,53 @@ function RolesApp() {
 			{tab === "usage" ? (
 				<div className={styles.usage} data-usage-table>
 					<div className={styles.usageSummary}>
-						<span>{`${stats?.total ?? 0} ${t("uses").toLowerCase()} · ${usage.length} ${t("roles").toLowerCase()}`}</span>
+						<span>{`${stats?.total ?? 0} ${t("uses").toLowerCase()} · ${usage.length} ${t("roles").toLowerCase()} · ${sessionCount} ${t("sessions").toLowerCase()}`}</span>
 						{stats !== undefined && stats.total > 0 ? (
 							<Button pending={false} onClick={clearStats}>
 								{t("clearUsage")}
 							</Button>
 						) : null}
 					</div>
-					{usage.length === 0 ? (
-						<p className={styles.empty} data-usage-empty>
-							{t("usageEmpty")}
-						</p>
-					) : null}
-					{usage.map((row) => (
-						<div className={styles.usageRow} data-usage={row.role} key={row.role}>
-							<div className={styles.usageTop}>
-								<span className={styles.usageName}>{row.role}</span>
-								<span className={styles.usageCount}>{row.uses}</span>
-							</div>
-							<div className={styles.bar}>
-								<span
-									className={styles.barFill}
-									style={{ width: `${Math.max(6, Math.round((row.uses / top) * 100))}%` }}
-								/>
-							</div>
-							<div className={styles.usageMeta}>
-								<span>{ago(row.lastUsedAt)}</span>
-								<span className={styles.viaChips}>
-									{Object.entries(row.byVia).map(([via, count]) => (
-										<span className={styles.chip} key={via}>{`${via} ×${count}`}</span>
-									))}
-								</span>
-							</div>
+					<div className={styles.tabs} data-usage-views>
+						<Button data-active={usageView === "roles"} pending={false} onClick={() => setUsageView("roles")}>
+							{`${t("roles")} ${usage.length}`}
+						</Button>
+						<Button
+							data-active={usageView === "sessions"}
+							pending={false}
+							onClick={() => setUsageView("sessions")}
+						>
+							{`${t("sessions")} ${sessionRows.length}`}
+						</Button>
+					</div>
+					{usageView === "roles" ? (
+						<div className={styles.usageList} data-usage-roles>
+							{usage.length === 0 ? (
+								<p className={styles.empty} data-usage-empty>
+									{t("usageEmpty")}
+								</p>
+							) : null}
+							{usage.map((row) => (
+								<RoleUsageRow key={row.role} row={row} top={top} sessionsLabel={t("sessions").toLowerCase()} />
+							))}
 						</div>
-					))}
+					) : (
+						<div className={styles.usageList} data-usage-sessions>
+							{sessionRows.length === 0 ? (
+								<p className={styles.empty} data-session-empty>
+									{t("sessionsEmpty")}
+								</p>
+							) : null}
+							{sessionRows.map((row) => (
+								<SessionUsageRow
+									key={row.session ?? "none"}
+									row={row}
+									label={sessionLabel(row)}
+									unknown={row.session === null}
+								/>
+							))}
+						</div>
+					)}
 				</div>
 			) : (
 				groups.map((group) => (
@@ -270,6 +302,80 @@ function RolesApp() {
 				</section>
 			)}
 			{error !== undefined && <Text>{error}</Text>}
+		</div>
+	);
+}
+
+/** One role's uses in the Usage tab: its bar, last use, sessions and how it was used. */
+function RoleUsageRow({
+	row,
+	top,
+	sessionsLabel,
+}: {
+	readonly row: TotalRoleUsage;
+	readonly top: number;
+	readonly sessionsLabel: string;
+}) {
+	return (
+		<div className={styles.usageRow} data-usage={row.role}>
+			<div className={styles.usageTop}>
+				<span className={styles.usageName}>{row.role}</span>
+				<span className={styles.usageCount}>{row.uses}</span>
+			</div>
+			<div className={styles.bar}>
+				<span className={styles.barFill} style={{ width: `${Math.max(6, Math.round((row.uses / top) * 100))}%` }} />
+			</div>
+			<div className={styles.usageMeta}>
+				<span>{`${row.sessions > 0 ? `${row.sessions} ${sessionsLabel} · ` : ""}${ago(row.lastUsedAt)}`}</span>
+				<span className={styles.viaChips}>
+					{Object.entries(row.byVia).map(([via, count]) => (
+						<span className={styles.chip} key={via}>{`${via} ×${count}`}</span>
+					))}
+				</span>
+			</div>
+		</div>
+	);
+}
+
+/** One session's uses in the Usage tab: its roles, busiest first, each with its uses and how it was used. */
+function SessionUsageRow({
+	row,
+	label,
+	unknown,
+}: {
+	readonly row: SessionUsage;
+	readonly label: string;
+	readonly unknown: boolean;
+}) {
+	const top = row.roles[0]?.uses ?? 1;
+	return (
+		<div className={styles.sessionRow} data-session={row.session ?? "none"}>
+			<div className={styles.usageTop}>
+				<span className={unknown ? styles.sessionUnknown : styles.sessionName}>{label}</span>
+				<span className={styles.usageCount}>{row.total}</span>
+			</div>
+			<div className={styles.sessionRoles}>
+				{row.roles.map((entry) => (
+					<div className={styles.sessionRole} data-session-role={entry.role} key={entry.role}>
+						<span className={styles.sessionRoleName}>{entry.role}</span>
+						<div className={styles.bar}>
+							<span
+								className={styles.barFill}
+								style={{ width: `${Math.max(6, Math.round((entry.uses / top) * 100))}%` }}
+							/>
+						</div>
+						<span className={styles.sessionRoleCount}>{entry.uses}</span>
+						<span className={styles.viaChips}>
+							{Object.entries(entry.byVia).map(([via, count]) => (
+								<span className={styles.chip} key={via}>{`${via} ×${count}`}</span>
+							))}
+						</span>
+					</div>
+				))}
+			</div>
+			<div className={styles.usageMeta}>
+				<span>{ago(row.lastUsedAt)}</span>
+			</div>
 		</div>
 	);
 }

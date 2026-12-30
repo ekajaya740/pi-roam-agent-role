@@ -32,6 +32,10 @@ export const messages = rolePlugin.messages({
 		via: "Via",
 		usageEmpty: "No role has been used yet.",
 		clearUsage: "Clear statistics",
+		sessions: "Sessions",
+		session: "Session",
+		noSession: "Session not recorded",
+		sessionsEmpty: "No session uses recorded yet.",
 	},
 	de: {
 		app: "Rollen",
@@ -63,5 +67,9 @@ export const messages = rolePlugin.messages({
 		via: "Weg",
 		usageEmpty: "Noch keine Rolle verwendet.",
 		clearUsage: "Statistik leeren",
+		sessions: "Sitzungen",
+		session: "Sitzung",
+		noSession: "Sitzung nicht erfasst",
+		sessionsEmpty: "Noch keine Sitzungsnutzung erfasst.",
 	},
 });

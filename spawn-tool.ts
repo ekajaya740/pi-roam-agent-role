@@ -64,7 +64,7 @@ export function roleRoute(role: string, catalog: Catalog): { readonly route: Rol
 }
 
 /** The wrapper: the primary spawn, then one retry with the fallback if the model was refused. */
-export function spawnWithFallback() {
+export function spawnWithFallback(session?: string) {
 	return defineTool({
 		name: "role_spawn_with_fallback",
 		description:
@@ -111,7 +111,12 @@ export function spawnWithFallback() {
 			}
 			if (roleName !== undefined) {
 				try {
-					recordUsage({ role: roleName, via: "spawn" });
+					recordUsage({
+						role: roleName,
+						via: "spawn",
+						...(session === undefined ? {} : { session }),
+						...(api.conversationId === undefined ? {} : { conversation: String(api.conversationId) }),
+					});
 				} catch {
 					// Statistics are best effort: a failed write never fails a spawn.
 				}

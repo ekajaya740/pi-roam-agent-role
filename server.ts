@@ -70,9 +70,17 @@ export default defineFacet((host) => {
 						const role = typeof body.value.role === "string" ? body.value.role : null;
 						const model = typeof body.value.model === "string" ? body.value.model : undefined;
 						const via = typeof body.value.via === "string" ? body.value.via : "picker";
+						const session = nonEmpty(body.value.session);
+						const conversation = nonEmpty(body.value.conversation);
 						if (role === null && model === undefined)
 							return { kind: "error", status: 400, message: "role or model is required" };
-						recordUsage({ role, via, ...(model === undefined ? {} : { model }) });
+						recordUsage({
+							role,
+							via,
+							...(model === undefined ? {} : { model }),
+							...(session === undefined ? {} : { session }),
+							...(conversation === undefined ? {} : { conversation }),
+						});
 						return { kind: "json", value: usageSummary() as unknown as Json };
 					},
 				},
@@ -80,6 +88,11 @@ export default defineFacet((host) => {
 		});
 	});
 });
+
+/** A value the body carries as a non-empty string, else undefined. */
+function nonEmpty(value: unknown): string | undefined {
+	return typeof value === "string" && value !== "" ? value : undefined;
+}
 
 /**
  * A public route must not let another site write through loopback: a cross-origin post or a form-encoded one is refused;
