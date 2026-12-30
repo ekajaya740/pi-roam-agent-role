@@ -757,7 +757,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 							? shownRole === undefined
 								? ""
 								: shownRole.kind === "kind"
-									? `${shownRole.description} · Used on demand by its tools, not by a conversation`
+									? `${shownRole.description.replace(/\.$/, "")} · Used on demand by its tools, not by a conversation`
 									: shownRole.description
 							: shownModel === undefined
 								? ""

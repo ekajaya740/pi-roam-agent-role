@@ -295,6 +295,10 @@
 	background: Highlight;
 	border-color: Highlight;
 }
+.action:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
 
 /* A phone (the page's narrow rule, 48rem): the hub is the whole screen; the sidebar becomes a strip across the top, the
    rows are two lines with their description, and a tap picks (no detail pane, no second press). */

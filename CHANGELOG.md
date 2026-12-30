@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3]
+
+### Fixed
+
+- A disabled **Use role** button looks disabled (dimmed, default cursor), and a kind role's footer no longer doubles the
+  full stop before "Used on demand by its tools, not by a conversation".
+
 ## [0.8.2]
 
 ### Added
