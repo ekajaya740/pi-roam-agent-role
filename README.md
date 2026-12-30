@@ -64,9 +64,11 @@ there.
 
 ## Composer switcher
 
-For a session, the plugin replaces the built-in model and thinking pickers with a **Role** selector. Picking a role
-writes its model choice to that conversation through the session agent's Configure. Pi has no `auto` thinking level,
-so a role asking for `auto` applies `medium`. Kind roles stay on the hub because they are not chat models.
+For a session, the plugin replaces the built-in model and thinking pickers with a **Role** trigger that opens omp's
+Roles view: All/Chat/Kinds tabs, role annotations and cycle chips, model and thinking columns, and a detail column with
+the selected model's facts. Picking a role writes its model choice to that conversation through the session agent's
+Configure. Pi has no `auto` thinking level, so a role asking for `auto` applies `medium`. Kind roles are listed but not
+offered as conversation routes.
 
 ## Fallback models
 

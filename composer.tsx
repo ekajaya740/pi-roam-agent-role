@@ -1,17 +1,22 @@
-// omp's role routing in the composer: a role picker replaces the model/thinking switchers, and picking a role writes
-// that role's model choice to the conversation through the session agent's Configure.
+// omp's role hub in the composer: the model/thinking switchers become one Role trigger that opens the Roles view.
+// Picking a role writes its model choice to the conversation through the session agent's Configure.
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { useAction } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ComposerButtonProps, ComposerFooterViewProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { CATALOG_PATH } from "./contract.ts";
 import styles from "./role-picker.module.css";
 
 type Role = {
 	readonly name: string;
 	readonly kind: "chat" | "kind";
+	readonly description: string;
+	readonly annotation?: string;
+	readonly auto?: boolean;
+	readonly cycle?: number;
 	readonly model?: string;
 	readonly thinkingLevel?: string;
 	readonly enabled: boolean;
@@ -19,11 +24,21 @@ type Role = {
 
 type Catalog = { readonly roles: readonly Role[] };
 
+type ModelInfo = {
+	readonly model: string;
+	readonly name: string;
+	readonly reasoning: boolean;
+	readonly contextWindow: number;
+	readonly cost: { readonly input: number; readonly output: number };
+};
+
 type Rows = readonly {
 	readonly provider: string;
 	readonly name: string;
-	readonly models: readonly { readonly model: string }[];
+	readonly models: readonly ModelInfo[];
 }[];
+
+type Tab = "all" | "chat" | "kind";
 
 /** The footer without the built-in model and thinking pickers: the roles part beside it is the switcher. */
 export function RoleFooter({ location, figures }: ComposerFooterViewProps) {
@@ -76,7 +91,23 @@ function roleOf(roles: readonly Role[], model: ModelChoice | null | undefined, r
 	return "";
 }
 
-/** The composer's role switcher: one routing slot per chat role. */
+/** The model metadata a role routes to, for the detail column. */
+function modelInfo(role: Role | undefined, rows: Rows | undefined): ModelInfo | undefined {
+	if (role?.model === undefined || rows === undefined) return undefined;
+	const slash = role.model.indexOf("/");
+	if (slash <= 0) return undefined;
+	const provider = role.model.slice(0, slash);
+	const model = role.model.slice(slash + 1);
+	return rows
+		.find((row) => row.provider === provider || row.name === provider)
+		?.models.find((item) => item.model === model);
+}
+
+function route(role: Role): string {
+	return `${role.auto === true ? "auto → " : ""}${role.model ?? "auto"}`;
+}
+
+/** The composer's role switcher: omp's Roles view in a modal. */
 export function RolePicker({ where }: ComposerButtonProps) {
 	const session = where.session;
 	const conversation = where.conversation;
@@ -87,6 +118,10 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const rows = offered.kind === "ready" ? (offered.rows as Rows) : undefined;
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
 	const [picked, setPicked] = useState<string | undefined>();
+	const [open, setOpen] = useState(false);
+	const [tab, setTab] = useState<Tab>("all");
+	const [search, setSearch] = useState("");
+	const [detail, setDetail] = useState<string | undefined>();
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
 	useEffect(() => {
 		try {
@@ -97,6 +132,15 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	}, [key]);
 
 	useEffect(() => {
+		if (!open) return;
+		const close = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setOpen(false);
+		};
+		window.addEventListener("keydown", close);
+		return () => window.removeEventListener("keydown", close);
+	}, [open]);
+
+	useEffect(() => {
 		let live = true;
 		void (async () => {
 			try {
@@ -105,7 +149,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				const next = (await response.json()) as Catalog;
 				if (live) setCatalog(next);
 			} catch {
-				// The role picker stays; the next open retries.
+				// The role trigger stays; the next open retries.
 			}
 		})();
 		return () => {
@@ -117,6 +161,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		() => (catalog?.roles ?? []).filter((role) => role.enabled && role.kind === "chat"),
 		[catalog],
 	);
+	const all = catalog?.roles ?? [];
 	const settings =
 		agent.kind === "ready"
 			? (
@@ -143,12 +188,11 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	};
 	// Several roles share a model and level; remember the one picked so Vision does not snap back to smol.
 	const selected = same(roles.find((role) => role.name === picked)) ? (picked ?? "") : roleOf(roles, current, rows);
+	const shownDetail = all.find((role) => role.name === (detail ?? selected)) ?? all[0];
 
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
 
-	const pick = (name: string) => {
-		const role = roles.find((item) => item.name === name);
-		if (role === undefined) return;
+	const pick = (role: Role) => {
 		const target = choice(role, rows);
 		if (target === undefined) return;
 		const model = { ...target, thinking: thinkingOf(role.thinkingLevel) };
@@ -159,28 +203,162 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			// The pick still applies; only its memory is lost.
 		}
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
+		setOpen(false);
 	};
 
+	const chat = all.filter((role) => role.kind === "chat");
+	const kinds = all.filter((role) => role.kind === "kind");
+	const matches = (role: Role) =>
+		search.trim() === "" ||
+		`${role.name} ${role.description} ${role.annotation ?? ""}`.toLowerCase().includes(search.toLowerCase());
+	const groups =
+		tab === "chat"
+			? [{ label: `Chat roles ${chat.length}`, roles: chat.filter(matches) }]
+			: tab === "kind"
+				? [{ label: `Kind roles ${kinds.length}`, roles: kinds.filter(matches) }]
+				: [
+						{ label: `Chat roles ${chat.length}`, roles: chat.filter(matches) },
+						{ label: `Kind roles ${kinds.length}`, roles: kinds.filter(matches) },
+					];
+	const info = modelInfo(shownDetail, rows);
+	const counts = { all: all.length, chat: chat.length, kind: kinds.length };
+
+	const tabButton = (id: Tab, label: string) => (
+		<button className={styles.tab} data-active={tab === id} key={id} onClick={() => setTab(id)} type="button">
+			{label} {counts[id]}
+		</button>
+	);
+
+	const hub = (
+		<div className={styles.backdrop}>
+			<div className={styles.hub}>
+				<header className={styles.head}>
+					<span className={styles.title}>Models</span>
+					<span className={styles.hint}>Cleared roles fall back to auto-selection</span>
+					<input
+						className={styles.search}
+						onChange={(event) => setSearch(event.currentTarget.value)}
+						placeholder="Search models…"
+						value={search}
+					/>
+					<span className={styles.count}>{counts.all}</span>
+				</header>
+				<div className={styles.body}>
+					<nav className={styles.nav}>
+						<div className={styles.navItem} data-active="true">
+							<span>Roles</span>
+							<span>{counts.all}</span>
+						</div>
+						<div className={styles.navItem}>
+							<span>All models</span>
+							<span>{rows?.reduce((sum, row) => sum + row.models.length, 0) ?? 0}</span>
+						</div>
+						<div className={styles.navHead}>Providers</div>
+						{(rows ?? []).slice(0, 8).map((row) => (
+							<div className={styles.navItem} key={row.provider}>
+								<span>{row.name}</span>
+								<span>{row.models.length}</span>
+							</div>
+						))}
+					</nav>
+					<div className={styles.main}>
+						<div className={styles.tabs}>
+							{tabButton("all", "All")}
+							{tabButton("chat", "Chat")}
+							{tabButton("kind", "Kinds")}
+						</div>
+						<div className={styles.rows}>
+							{groups.map((group) => (
+								<div key={group.label}>
+									<div className={styles.groupHead}>
+										<span>{group.label}</span>
+										<span>Model</span>
+										<span>Thinking</span>
+									</div>
+									{group.roles.map((role) => (
+										<button
+											className={`${styles.row} ${role.enabled ? "" : styles.off}`}
+											data-active={role.name === shownDetail?.name}
+											key={role.name}
+											onClick={() => setDetail(role.name)}
+											type="button"
+										>
+											<span className={styles.name}>
+												<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
+												{role.cycle === undefined ? null : (
+													<span className={styles.chip}>cycle {role.cycle}</span>
+												)}
+												{role.annotation === undefined ? null : (
+													<span className={styles.annotation}>{role.annotation}</span>
+												)}
+											</span>
+											<span className={styles.model}>{route(role)}</span>
+											<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+										</button>
+									))}
+								</div>
+							))}
+						</div>
+					</div>
+					<aside className={styles.detail}>
+						<div className={styles.detailTitle}>{info?.name ?? "Auto-selected model"}</div>
+						<div className={styles.detailName}>{shownDetail?.model ?? "auto"}</div>
+						<Fact label="Context" value={info === undefined ? "auto" : info.contextWindow.toLocaleString()} />
+						<Fact
+							label="Price"
+							value={info === undefined ? "—" : `$${info.cost.input}/$${info.cost.output} per M`}
+						/>
+						<Fact label="Reasoning" value={info?.reasoning === true ? "yes" : "no"} />
+						<Fact label="Role" value={shownDetail?.name ?? "—"} />
+						<Fact label="Thinking" value={shownDetail?.thinkingLevel ?? "—"} />
+						<Fact label="Source" value="configured" />
+						<div className={styles.muted}>Roles</div>
+						<div className={styles.roleChips}>
+							{all.map((role) => (
+								<span className={styles.roleChip} data-active={role.name === shownDetail?.name} key={role.name}>
+									{role.name}
+								</span>
+							))}
+						</div>
+					</aside>
+				</div>
+				<footer className={styles.foot}>
+					<span className={styles.muted}>{shownDetail?.description ?? ""}</span>
+					<div className={styles.footRight}>
+						<button className={styles.action} onClick={() => setOpen(false)} type="button">
+							Close
+						</button>
+						<button
+							className={`${styles.action} ${styles.primary}`}
+							disabled={shownDetail === undefined || choice(shownDetail, rows) === undefined}
+							onClick={() => {
+								if (shownDetail !== undefined) pick(shownDetail);
+							}}
+							type="button"
+						>
+							Use role
+						</button>
+					</div>
+				</footer>
+			</div>
+		</div>
+	);
+
 	return (
-		<label>
-			<select
-				aria-label="Role"
-				className={styles.select}
-				onChange={(event) => pick(event.currentTarget.value)}
-				value={selected}
-			>
-				<option value="">Role</option>
-				{roles.map((role) => (
-					<option disabled={choice(role, rows) === undefined} key={role.name} value={role.name}>
-						{role.name}
-					</option>
-				))}
-			</select>
-		</label>
+		<>
+			<button className={styles.trigger} onClick={() => setOpen(true)} type="button">
+				Role · {selected === "" ? "choose" : selected}
+			</button>
+			{open ? createPortal(hub, document.body) : null}
+		</>
 	);
 }
 
-/** The replacement footer, contributed by the web facet. */
-export function RoleFooterPart() {
-	return RoleFooter;
+function Fact({ label, value }: { readonly label: string; readonly value: string }) {
+	return (
+		<div className={styles.fact}>
+			<span>{label}</span>
+			<span className={styles.factValue}>{value}</span>
+		</div>
+	);
 }

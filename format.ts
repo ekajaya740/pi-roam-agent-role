@@ -5,6 +5,9 @@ export type Role = {
 	readonly name: string;
 	readonly kind: "chat" | "kind";
 	readonly description: string;
+	readonly annotation: string | undefined;
+	readonly auto: boolean;
+	readonly cycle: number | undefined;
 	readonly tools: readonly string[] | undefined;
 	readonly model: string | undefined;
 	readonly thinkingLevel: string | undefined;
@@ -28,7 +31,19 @@ export type Parsed = {
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const THINKING = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"]);
 const KINDS = new Set(["chat", "kind"]);
-const SUPPORTED = new Set(["format", "kind", "name", "description", "tools", "model", "thinkingLevel", "output"]);
+const SUPPORTED = new Set([
+	"format",
+	"kind",
+	"name",
+	"description",
+	"annotation",
+	"auto",
+	"cycle",
+	"tools",
+	"model",
+	"thinkingLevel",
+	"output",
+]);
 const OMP_ONLY = new Set(["spawns", "autoloadSkills", "read-summarize"]);
 
 /** Splits one file into its frontmatter and body. */
@@ -54,7 +69,9 @@ export function parseFrontmatter(text: string): Parsed | { error: string } {
 				if (value === undefined) return { error: `${key} is not a readable list` };
 				data[key] = value;
 			} else {
-				data[key] = unquote(rest);
+				const scalar = unquote(rest);
+				data[key] =
+					scalar === "true" ? true : scalar === "false" ? false : /^\d+$/u.test(scalar) ? Number(scalar) : scalar;
 			}
 			continue;
 		}
@@ -143,6 +160,14 @@ export function toRole(
 	if (typeof name !== "string" || !NAME.test(name)) fail("name must be a kebab-case slug");
 	const description = data.description;
 	if (typeof description !== "string" || description.trim() === "") fail("description is required");
+	const annotation = data.annotation;
+	if (annotation !== undefined && (typeof annotation !== "string" || annotation.trim() === ""))
+		fail("annotation must be a non-empty string");
+	const auto = data.auto ?? false;
+	if (typeof auto !== "boolean") fail("auto must be a boolean");
+	const cycle = data.cycle;
+	if (cycle !== undefined && (typeof cycle !== "number" || !Number.isInteger(cycle) || cycle < 1))
+		fail("cycle must be a positive integer");
 	const kind = data.kind ?? "chat";
 	if (typeof kind !== "string" || !KINDS.has(kind)) fail("kind must be chat or kind");
 	const tools = data.tools;
@@ -167,6 +192,9 @@ export function toRole(
 			name: name as string,
 			kind: kind as "chat" | "kind",
 			description: (description as string).trim(),
+			annotation: annotation as string | undefined,
+			auto: auto as boolean,
+			cycle: cycle as number | undefined,
 			tools: tools as string[] | undefined,
 			model: model as string | undefined,
 			thinkingLevel: thinkingLevel as string | undefined,
