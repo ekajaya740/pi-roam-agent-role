@@ -221,6 +221,10 @@ export function RolePicker({ where }: ComposerButtonProps) {
 						{ label: `Kind roles ${kinds.length}`, roles: kinds.filter(matches) },
 					];
 	const info = modelInfo(shownDetail, rows);
+	const currentModel =
+		current === null || current === undefined
+			? undefined
+			: rows?.find((row) => row.provider === current.provider)?.models.find((item) => item.model === current.model);
 	const counts = { all: all.length, chat: chat.length, kind: kinds.length };
 
 	const tabButton = (id: Tab, label: string) => (
@@ -347,7 +351,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	return (
 		<>
 			<button className={styles.trigger} onClick={() => setOpen(true)} type="button">
-				Role · {selected === "" ? "choose" : selected}
+				{currentModel?.name ?? current?.model ?? "Choose model"} <span className={styles.chevron}>▾</span>
 			</button>
 			{open ? createPortal(hub, document.body) : null}
 		</>

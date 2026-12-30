@@ -9,6 +9,10 @@
 .trigger:hover {
 	color: CanvasText;
 }
+.chevron {
+	margin-left: 4px;
+	font-size: 0.8em;
+}
 .backdrop {
 	position: fixed;
 	inset: 0;

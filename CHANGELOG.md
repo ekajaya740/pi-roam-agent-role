@@ -8,6 +8,7 @@
 - Role rows show `auto →` routes for auto-selected roles.
 - `annotation`, `auto` and `cycle` are role fields; booleans and integers parse from frontmatter.
 - `default` carries its `cycle 1` badge, matching omp.
+- The composer chip names the model in use, as omp does, instead of naming the role.
 
 ## [0.4.0]
 
