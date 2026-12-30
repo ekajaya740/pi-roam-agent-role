@@ -18,6 +18,7 @@ export const ModelCommand: Command = {
 	title: messages.message("modelCommand"),
 	searchTerms: [messages.message("modelSearch"), messages.message("roleSearch")],
 	icon: SmartToyIcon,
+	keys: ["alt+m"],
 };
 
 type Role = {
