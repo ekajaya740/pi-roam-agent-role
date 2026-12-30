@@ -208,3 +208,25 @@
 	color: var(--semantic-color-text-secondary);
 	font-size: 0.88em;
 }
+
+/* A phone: the columns narrow, the model column gives way to the thinking chip and uses. */
+@media (max-width: 720px) {
+	.app {
+		padding: 16px 12px 32px;
+	}
+	.tabs {
+		flex-wrap: wrap;
+	}
+	.groupHead,
+	.row {
+		grid-template-columns: minmax(0, 1fr) 64px 44px;
+		gap: 8px;
+	}
+	.model,
+	.modelHead {
+		display: none;
+	}
+	.row {
+		padding: 10px 8px;
+	}
+}

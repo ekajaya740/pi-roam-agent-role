@@ -324,24 +324,42 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	useEffect(() => {
 		const panel = trigger.current?.closest<HTMLElement>("[data-composer]");
 		if (!canPick || panel === null || panel === undefined) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-			const field = panel.querySelector<HTMLElement>("[data-message]");
-			if (field === null || !isModelCommand(field.textContent ?? "")) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			// Clear the draft the way a person's delete does: the editor turns its input events into the new value.
-			field.focus();
+		const field = () => panel.querySelector<HTMLElement>("[data-message]");
+		// Clears the draft the way a person's delete does: the editor turns its input events into the new value.
+		const take = (draft: HTMLElement) => {
+			draft.focus();
 			const range = document.createRange();
-			range.selectNodeContents(field);
+			range.selectNodeContents(draft);
 			const selection = window.getSelection();
 			selection?.removeAllRanges();
 			selection?.addRange(range);
 			document.execCommand("delete");
 			setOpen(true);
 		};
+		// Enter sends on a keyboard; on a touch screen Enter adds a line and only the Send button sends, so both are caught.
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+			const draft = field();
+			if (draft === null || !isModelCommand(draft.textContent ?? "")) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			take(draft);
+		};
+		const onClick = (event: MouseEvent) => {
+			const send = event.target instanceof Element ? event.target.closest("[data-composer-send]") : null;
+			if (send === null) return;
+			const draft = field();
+			if (draft === null || !isModelCommand(draft.textContent ?? "")) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			take(draft);
+		};
 		panel.addEventListener("keydown", onKeyDown, true);
-		return () => panel.removeEventListener("keydown", onKeyDown, true);
+		panel.addEventListener("click", onClick, true);
+		return () => {
+			panel.removeEventListener("keydown", onKeyDown, true);
+			panel.removeEventListener("click", onClick, true);
+		};
 	}, [canPick]);
 
 	// Model…: the command menu's way to open this hub, where the composer may change the model.

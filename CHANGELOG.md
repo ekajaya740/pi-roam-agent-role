@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.2]
+
+### Fixed
+
+- The Models hub is responsive on a phone: the modal fills the screen, the sidebar becomes a strip across the top, the
+  columns narrow, the detail pane sits below the list, and the search field takes its own line.
+- `/model` works on a touch screen too: the Send button opens the hub as Enter does on a keyboard, since Enter only adds
+  a line there.
+- The Roles page narrows on a phone: the model column gives way, the tabs wrap.
+
 ## [0.7.1]
 
 ### Changed

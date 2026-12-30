@@ -232,7 +232,7 @@ function RolesApp() {
 					<section className={styles.group} key={group.id}>
 						<div className={styles.groupHead}>
 							<span>{`${group.id === "chat" ? "Chat roles" : "Kind roles"} ${group.roles.length}`}</span>
-							<span>{t("model")}</span>
+							<span className={styles.modelHead}>{t("model")}</span>
 							<span>{t("thinking")}</span>
 							<span className={styles.usesHead}>{t("uses")}</span>
 						</div>

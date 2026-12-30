@@ -278,3 +278,85 @@
 	background: Highlight;
 	border-color: Highlight;
 }
+
+/* A phone: the hub is the whole screen; the sidebar becomes a strip across the top, the detail a short pane below the
+   list, and the columns narrow enough for 360px. */
+@media (max-width: 720px) {
+	.backdrop {
+		align-items: stretch;
+		justify-content: stretch;
+	}
+	.hub {
+		width: 100%;
+		height: 100%;
+		border: 0;
+		border-radius: 0;
+		padding-top: env(safe-area-inset-top);
+		padding-bottom: env(safe-area-inset-bottom);
+	}
+	.head {
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 10px 12px;
+	}
+	.hint {
+		display: none;
+	}
+	.search {
+		flex: 1 1 100%;
+		order: 3;
+		padding: 7px 10px;
+		border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+		border-radius: 8px;
+	}
+	.body {
+		display: flex;
+		flex-direction: column;
+	}
+	.nav {
+		flex: 0 0 auto;
+		flex-direction: row;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 10px;
+		overflow-x: auto;
+		overflow-y: hidden;
+		border-right: 0;
+		border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+		-webkit-overflow-scrolling: touch;
+	}
+	.navItem {
+		flex: 0 0 auto;
+		width: auto;
+		gap: 8px;
+		white-space: nowrap;
+		padding: 6px 10px;
+	}
+	.navHead {
+		flex: 0 0 auto;
+		padding: 0 4px 0 8px;
+	}
+	.main {
+		flex: 1 1 auto;
+		min-height: 0;
+	}
+	.groupHead,
+	.row {
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 52px;
+		gap: 8px;
+	}
+	.row {
+		padding: 10px 8px;
+	}
+	.detail {
+		flex: 0 0 auto;
+		max-height: 32vh;
+		padding: 12px 14px;
+		border-left: 0;
+		border-top: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+	}
+	.foot {
+		flex-wrap: wrap;
+		padding: 10px 12px;
+	}
+}
