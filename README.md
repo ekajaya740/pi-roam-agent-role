@@ -75,10 +75,11 @@ offered model with its id and context window, the detail column shows its facts 
 **Use model** writes that model directly to the conversation (keeping the current thinking level on the same model,
 otherwise `medium` for a reasoning model and `off` for one that does not reason). Role chips jump back to that role.
 
-The command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key **Alt+M**) opens the same
-hub from the composer, as omp's `/model` does. It is offered where the composer may change the model. Pi Roam's composer
-itself dispatches only `/compact`: a typed `/model` is sent to the agent as a message, since plugins cannot hook typed
-`/` sends.
+**`/model`** typed in the composer opens the same hub, as omp's does: the plugin adds `model` to the composer's `/`
+completion list, and Enter on a draft of exactly `/model` clears the draft and opens the hub instead of sending the
+words to the agent. (Pi Roam's composer dispatches only `/compact` itself; the plugin catches this one in its composer
+footer part, where the reader may change the model.) The command menu's **Model…** command (Cmd+K, found by `/model`
+and "change role"; default key **Alt+M**) does the same from anywhere in the composer.
 
 ## Which role a task uses
 

@@ -1,14 +1,30 @@
 // omp's role hub in the composer: the model/thinking switchers become one Role trigger that opens the Roles view.
 // Picking a role writes its model choice to the conversation through the session agent's Configure.
+import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { type Command, SmartToyIcon, useAction, useCommand } from "@earendil-works/pi-roam/v1/web";
+import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	type Command,
+	SmartToyIcon,
+	useAction,
+	useCommand,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import type { ComposerButtonProps, ComposerFooterViewProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useMemo, useState } from "react";
+import {
+	type ComposerButtonProps,
+	type ComposerFooterViewProps,
+	composerPart,
+	type TextSourceProps,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CATALOG_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
 import { rolePlugin } from "./plugin.ts";
 import styles from "./role-picker.module.css";
 
@@ -20,6 +36,40 @@ export const ModelCommand: Command = {
 	icon: SmartToyIcon,
 	keys: ["alt+m"],
 };
+
+/** A hold reading no member: only what the reader may do. */
+const NO_READ = [] as const;
+
+/**
+ * Contributes `/model` to the composer's `/` list: a pick inserts `/model ` as plain text, and Enter on that draft
+ * opens the Models hub (RolePicker's listener) instead of sending the words to the agent.
+ */
+export function modelCompletion(self: FacetSelf): void {
+	composerPart(self, {
+		slot: "suggestions",
+		part: rolePlugin.id("model-command"),
+		trigger: { character: "/", position: "start" },
+		completes: { kind: "text", title: messages.message("commandsTitle"), source: ModelSource },
+	});
+}
+
+/** `/model` when the query matches it and the reader may change the composer's model; else nothing. */
+function ModelSource({ query, where, report }: TextSourceProps) {
+	const { t } = useMessages(messages);
+	const { session, conversation } = where;
+	const params = session === undefined || conversation === undefined ? undefined : { session, conversation };
+	const hold = useHeld(AgentConversation, params, NO_READ);
+	const known = params === undefined || hold.kind !== "loading";
+	const opens = hold.kind === "ready" && hold.held.can.configure !== undefined;
+	const hint = t("modelHint");
+	useEffect(() => {
+		const score = rankLabel(query, MODEL_COMMAND);
+		const items =
+			opens && score > 0 ? [{ key: MODEL_COMMAND, label: MODEL_COMMAND, hint, score, insert: MODEL_INSERT }] : [];
+		report({ query, items, done: known });
+	}, [query, report, opens, known, hint]);
+	return null;
+}
 
 type Role = {
 	readonly name: string;
@@ -152,6 +202,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const [detail, setDetail] = useState<string | undefined>();
 	const [view, setView] = useState<View>({ kind: "roles" });
 	const [modelPicked, setModelPicked] = useState<string | undefined>();
+	const trigger = useRef<HTMLButtonElement | null>(null);
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
 	useEffect(() => {
 		try {
@@ -220,8 +271,33 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const selected = same(roles.find((role) => role.name === picked)) ? (picked ?? "") : roleOf(roles, current, rows);
 	const shownRole = all.find((role) => role.name === (detail ?? selected)) ?? all[0];
 
-	// Model…: the command menu's way to open this hub, where the composer may change the model.
+	// `/model` in the composer: Enter on a draft of exactly that opens this hub instead of sending it to the agent, and
+	// the draft is cleared. The composer's own key handling listens below this panel, so a capture listener runs first.
 	const canPick = session !== undefined && conversation !== undefined && configure !== undefined;
+	useEffect(() => {
+		const panel = trigger.current?.closest<HTMLElement>("[data-composer]");
+		if (!canPick || panel === null || panel === undefined) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+			const field = panel.querySelector<HTMLElement>("[data-message]");
+			if (field === null || !isModelCommand(field.textContent ?? "")) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			// Clear the draft the way a person's delete does: the editor turns its input events into the new value.
+			field.focus();
+			const range = document.createRange();
+			range.selectNodeContents(field);
+			const selection = window.getSelection();
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+			document.execCommand("delete");
+			setOpen(true);
+		};
+		panel.addEventListener("keydown", onKeyDown, true);
+		return () => panel.removeEventListener("keydown", onKeyDown, true);
+	}, [canPick]);
+
+	// Model…: the command menu's way to open this hub, where the composer may change the model.
 	useCommand(
 		ModelCommand,
 		canPick
@@ -587,7 +663,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 
 	return (
 		<>
-			<button className={styles.trigger} onClick={() => setOpen(true)} type="button">
+			<button className={styles.trigger} onClick={() => setOpen(true)} ref={trigger} type="button">
 				{currentModel?.name ?? current?.model ?? "Choose model"}
 				{current?.thinking === undefined ? null : <span className={styles.level}>{current.thinking}</span>}
 				<span className={styles.chevron}>▾</span>

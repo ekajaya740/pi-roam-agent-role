@@ -23,6 +23,8 @@ export const messages = rolePlugin.messages({
 		modelCommand: "Model…",
 		modelSearch: "/model",
 		roleSearch: "Change role",
+		modelHint: "Change the model or role of this conversation",
+		commandsTitle: "Commands",
 	},
 	de: {
 		app: "Rollen",
@@ -45,5 +47,7 @@ export const messages = rolePlugin.messages({
 		modelCommand: "Modell…",
 		modelSearch: "/model",
 		roleSearch: "Rolle wechseln",
+		modelHint: "Modell oder Rolle dieses Gesprächs wechseln",
+		commandsTitle: "Befehle",
 	},
 });

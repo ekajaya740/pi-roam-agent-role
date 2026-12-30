@@ -5,7 +5,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { AddIcon, appView, Components, command, componentOf, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
-import { ModelCommand, RoleFooter, RolePicker } from "./composer.tsx";
+import { ModelCommand, modelCompletion, RoleFooter, RolePicker } from "./composer.tsx";
 import { CATALOG_PATH, RoleApp, TOGGLE_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { resolveTask } from "./tasks.ts";
@@ -44,6 +44,8 @@ export default defineFacet((_host, self) => {
 	composerPart(self, { slot: "footer", part: "ekajaya.role", component: RolePicker });
 	// Model…: the command menu's way to the hub, as omp's `/model`.
 	command(self, ModelCommand);
+	// `/model` in the composer: its `/` completion, and Enter on that draft opens the hub.
+	modelCompletion(self);
 });
 
 function RolesApp() {

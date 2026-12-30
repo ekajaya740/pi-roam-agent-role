@@ -8,8 +8,10 @@
   thinking level and fallback model, whether this session's providers offer that model, and which roles the calling
   conversation's current model and thinking level match. Omitting `task` lists every role's route.
 - The Roles page has a task box: type a task and it names the role, model and thinking level.
+- `/model` typed in the composer opens the Models hub, as omp's `/model` does: it is offered in the composer's `/`
+  completion, and Enter on a draft of exactly `/model` clears it and opens the hub instead of sending it to the agent.
 - The command menu's **Model…** command (Cmd+K, found by `/model` and "change role", default key Alt+M) opens the Models
-  hub from the composer, as omp's `/model` does.
+  hub from the composer too.
 - `role_spawn_with_fallback` takes `role` (a role name) and reads its model, fallback model and thinking level from the
   catalog; its answer names the `role` and `model` it used.
 
