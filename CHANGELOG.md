@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.2]
+
+### Added
+
+- The Roles page (and its Usage statistics) is easy to reach: a **Roles** tile on Home, a **Roles…** command in the
+  command menu (found by "roles" and "usage"), and a **Roles page…** button in the composer's Models hub footer.
+
+### Fixed
+
+- The Models hub offers **Use role** only for chat roles: kind roles are used on demand by their tools, so the button
+  stays disabled for them and the footer says so. The button's tooltip says what it does: it sets this conversation's
+  model and thinking level to the role's, it does not change which role any tool picks.
+
 ## [0.8.1]
 
 ### Fixed

@@ -67,8 +67,12 @@ async function press(
 it("the Usage tab lists roles and their sessions within a phone's width", { timeout: 180_000 }, async () => {
 	const opened = await openPage({ plugins: [plugin], as: owner, viewport: PHONE }, context);
 	try {
-		await opened.open(homePath([], RoleApp));
 		const browser = opened.browser;
+		// Home offers the Roles page as a tile.
+		await opened.open(homePath([]));
+		await browser.wait(`!!document.querySelector('[data-app-tile="ekajaya.role.tile"]')`);
+		assert.match(await browser.text('[data-app-tile="ekajaya.role.tile"]'), /Roles/);
+		await opened.open(homePath([], RoleApp));
 		await browser.wait(`!!document.querySelector("[data-roles-tabs]")`);
 		await press(browser, "[data-roles-tabs]", "Usage");
 		await browser.wait(`!!document.querySelector("[data-usage-table]")`);

@@ -11,11 +11,14 @@ import {
 	useMessages,
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
-import { ModelCommand, modelCompletion, RoleFooter, RolePicker } from "./composer.tsx";
+import { ModelCommand, modelCompletion, RoleFooter, RolePicker, RolesCommand } from "./composer.tsx";
 import { CATALOG_PATH, RoleApp, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
+import { RolesTile } from "./home-tile.tsx";
 import { messages } from "./messages.ts";
+import { rolePlugin } from "./plugin.ts";
 import type { SessionUsage, TotalRoleUsage, UsageSummary } from "./stats.ts";
 import { resolveTask } from "./tasks.ts";
 import styles from "./web.module.css";
@@ -71,8 +74,12 @@ export default defineFacet((_host, self) => {
 	composerPart(self, { slot: "footer", part: "ekajaya.role", component: RolePicker });
 	// Model…: the command menu's way to the hub, as omp's `/model`.
 	command(self, ModelCommand);
+	// Roles…: the command menu's way to the Roles page, where the usage statistics are.
+	command(self, RolesCommand);
 	// `/model` in the composer: its `/` completion, and Enter on that draft opens the hub.
 	modelCompletion(self);
+	// The Roles page's tile on Home.
+	homePart(self, { slot: "tile", part: rolePlugin.id("tile"), component: RolesTile });
 });
 
 function RolesApp() {

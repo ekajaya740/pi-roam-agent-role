@@ -6,6 +6,8 @@ import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Command,
+	homePath,
+	navigate,
 	SmartToyIcon,
 	useAction,
 	useCommand,
@@ -23,7 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CATALOG_PATH, STATS_PATH } from "./contract.ts";
+import { CATALOG_PATH, RoleApp, STATS_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
 import { rolePlugin } from "./plugin.ts";
@@ -36,6 +38,14 @@ export const ModelCommand: Command = {
 	searchTerms: [messages.message("modelSearch"), messages.message("roleSearch")],
 	icon: SmartToyIcon,
 	keys: ["alt+m"],
+};
+
+/** Roles…: opens the Roles page, whose Usage tab holds the statistics; found by "roles" and "usage". */
+export const RolesCommand: Command = {
+	id: rolePlugin.id("roles"),
+	title: messages.message("app"),
+	searchTerms: [messages.message("usage"), messages.message("roles")],
+	icon: SmartToyIcon,
 };
 
 /** A hold reading no member: only what the reader may do. */
@@ -396,10 +406,14 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				}
 			: undefined,
 	);
+	// Roles…: the command menu's way to the Roles page (the role catalog and the usage statistics).
+	useCommand(RolesCommand, () => navigate(homePath([], RoleApp)));
 
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
 
 	const pick = (role: Role) => {
+		// Only a chat role names a conversation's model: a kind role is used on demand by its tools.
+		if (role.kind !== "chat") return;
 		const target = choice(role, rows);
 		if (target === undefined) return;
 		const model = { ...target, thinking: thinkingOf(role.thinkingLevel) };
@@ -601,7 +615,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 												<span>Thinking</span>
 											</div>
 											{group.roles.map((role) => {
-												const usable = role.enabled && choice(role, rows) !== undefined;
+												const usable =
+													role.enabled && role.kind === "chat" && choice(role, rows) !== undefined;
 												const active = narrow ? role.name === selected : role.name === shownRole?.name;
 												return (
 													<button
@@ -739,19 +754,36 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				<footer className={styles.foot}>
 					<span className={styles.muted}>
 						{view.kind === "roles"
-							? (shownRole?.description ?? "")
+							? shownRole === undefined
+								? ""
+								: shownRole.kind === "kind"
+									? `${shownRole.description} · Used on demand by its tools, not by a conversation`
+									: shownRole.description
 							: shownModel === undefined
 								? ""
 								: `${shownModel.model.name} · ${shownModel.row.name}`}
 					</span>
 					<div className={styles.footRight}>
+						<button
+							className={styles.action}
+							onClick={() => {
+								setOpen(false);
+								navigate(homePath([], RoleApp));
+							}}
+							type="button"
+						>
+							Roles page…
+						</button>
 						<button className={styles.action} onClick={() => setOpen(false)} type="button">
 							Close
 						</button>
 						{view.kind === "roles" ? (
 							<button
 								className={`${styles.action} ${styles.primary}`}
-								disabled={shownRole === undefined || choice(shownRole, rows) === undefined}
+								disabled={
+									shownRole === undefined || shownRole.kind !== "chat" || choice(shownRole, rows) === undefined
+								}
+								title="Sets this conversation's model and thinking level to this role's"
 								onClick={() => {
 									if (shownRole !== undefined) pick(shownRole);
 								}}

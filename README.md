@@ -3,7 +3,9 @@
 omp's model roles for Pi Roam: named routing slots for chat turns, subagents and specialized work.
 
 The Roles page is the same hub omp shows: **All 16**, **Chat 11**, **Kinds 5**. It lists each role's model and
-thinking level, and its chat roles replace the composer's model/thinking switchers with one role switcher.
+thinking level, and its chat roles replace the composer's model/thinking switchers with one role switcher. The Roles
+page is its own app: open it from the **Roles** tile on Home, the command menu's **Roles…** command (found by "roles"
+and "usage"), or the **Roles page…** button in the composer's Models hub.
 
 ## Roles
 
@@ -66,9 +68,12 @@ there.
 
 For a session, the plugin replaces the built-in model and thinking pickers with the **model chip** omp shows, naming
 the model in use; pressing it opens omp's Roles view: All/Chat/Kinds tabs, role annotations and cycle chips, model and thinking columns, and a detail column with
-the selected model's facts. Picking a role writes its model choice to that conversation through the session agent's
-Configure. Pi has no `auto` thinking level, so a role asking for `auto` applies `medium`. Kind roles are listed but not
-offered as conversation routes.
+the selected model's facts. **Use role** writes the role's model and thinking level to that conversation through the
+session agent's Configure: a shortcut for picking that model and thinking level, not a change to which role tools use
+— roles are routing slots, read from the role files on demand (`role_for_task`, `role_spawn_with_fallback`, the kind
+tools), so **Use role** never changes their routing. Pi has no `auto` thinking level, so a role asking for `auto` applies
+`medium`. Kind roles are listed but not offered as conversation routes: they are used on demand by their tools, so
+**Use role** stays disabled for them and the footer says so.
 
 The sidebar switches the view: **Roles**, **All models**, or one provider. In a models view the list shows each
 offered model with its id and context window, the detail column shows its facts and the roles that route to it, and
