@@ -2,6 +2,11 @@
 
 ## [0.7.1]
 
+### Changed
+
+- The Roles page is drawn with Pi Roam's theme tokens (light and dark), and a model change made outside the Models hub
+  (the session's own picker, another device) is recorded as a use in the usage statistics.
+
 ### Fixed
 
 - The composer footer keeps the built-in layout: the role trigger sits at the start and the location icon with the
