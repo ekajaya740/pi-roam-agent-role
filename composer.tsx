@@ -86,6 +86,15 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const offered = useSessionModels(where.workspace, "own");
 	const rows = offered.kind === "ready" ? (offered.rows as Rows) : undefined;
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
+	const [picked, setPicked] = useState<string | undefined>();
+	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
+	useEffect(() => {
+		try {
+			setPicked(localStorage.getItem(key) ?? undefined);
+		} catch {
+			setPicked(undefined);
+		}
+	}, [key]);
 
 	useEffect(() => {
 		let live = true;
@@ -120,7 +129,20 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		agent.kind === "ready"
 			? (settings?.find((setting) => setting.conversation === conversation)?.model ?? agent.held.data.model)
 			: undefined;
-	const selected = roleOf(roles, current, rows);
+	const same = (role: Role | undefined): boolean => {
+		if (role === undefined) return false;
+		const target = choice(role, rows);
+		return (
+			target !== undefined &&
+			current !== null &&
+			current !== undefined &&
+			target.provider === current.provider &&
+			target.model === current.model &&
+			target.thinking === current.thinking
+		);
+	};
+	// Several roles share a model and level; remember the one picked so Vision does not snap back to smol.
+	const selected = same(roles.find((role) => role.name === picked)) ? (picked ?? "") : roleOf(roles, current, rows);
 
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
 
@@ -130,6 +152,12 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		const target = choice(role, rows);
 		if (target === undefined) return;
 		const model = { ...target, thinking: thinkingOf(role.thinkingLevel) };
+		setPicked(role.name);
+		try {
+			localStorage.setItem(key, role.name);
+		} catch {
+			// The pick still applies; only its memory is lost.
+		}
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
 	};
 
