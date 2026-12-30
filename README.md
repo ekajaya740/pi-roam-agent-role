@@ -70,6 +70,11 @@ the selected model's facts. Picking a role writes its model choice to that conve
 Configure. Pi has no `auto` thinking level, so a role asking for `auto` applies `medium`. Kind roles are listed but not
 offered as conversation routes.
 
+The sidebar switches the view: **Roles**, **All models**, or one provider. In a models view the list shows each
+offered model with its id and context window, the detail column shows its facts and the roles that route to it, and
+**Use model** writes that model directly to the conversation (keeping the current thinking level on the same model,
+otherwise `medium` for a reasoning model and `off` for one that does not reason). Role chips jump back to that role.
+
 ## Fallback models
 
 `roles.json` mirrors omp's retry configuration:

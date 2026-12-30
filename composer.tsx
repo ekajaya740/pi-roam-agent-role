@@ -30,13 +30,22 @@ type ModelInfo = {
 	readonly reasoning: boolean;
 	readonly contextWindow: number;
 	readonly cost: { readonly input: number; readonly output: number };
+	readonly thinkingLevels?: readonly ModelChoice["thinking"][];
 };
 
 type Rows = readonly {
 	readonly provider: string;
 	readonly name: string;
+	readonly providerName?: string;
 	readonly models: readonly ModelInfo[];
 }[];
+
+type ModelItem = { readonly row: Rows[number]; readonly model: ModelInfo };
+
+type View =
+	| { readonly kind: "roles" }
+	| { readonly kind: "all" }
+	| { readonly kind: "provider"; readonly provider: string };
 
 type Tab = "all" | "chat" | "kind";
 
@@ -73,6 +82,14 @@ function choice(role: Role, rows: Rows | undefined): ModelChoice | undefined {
 function thinkingOf(level: string | undefined): ModelChoice["thinking"] {
 	if (level === undefined || level === "auto") return "medium";
 	return level as ModelChoice["thinking"];
+}
+
+/** A direct model pick keeps the current level on the same model; otherwise a reasoning model thinks at medium. */
+function thinkingFor(model: ModelInfo): ModelChoice["thinking"] {
+	if (!model.reasoning) return "off";
+	const levels = model.thinkingLevels ?? [];
+	if (levels.includes("medium")) return "medium";
+	return levels.find((level) => level !== "off") ?? "medium";
 }
 
 /** The role a choice routes to, by model and thinking level. */
@@ -122,6 +139,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const [tab, setTab] = useState<Tab>("all");
 	const [search, setSearch] = useState("");
 	const [detail, setDetail] = useState<string | undefined>();
+	const [view, setView] = useState<View>({ kind: "roles" });
+	const [modelPicked, setModelPicked] = useState<string | undefined>();
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
 	useEffect(() => {
 		try {
@@ -188,7 +207,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	};
 	// Several roles share a model and level; remember the one picked so Vision does not snap back to smol.
 	const selected = same(roles.find((role) => role.name === picked)) ? (picked ?? "") : roleOf(roles, current, rows);
-	const shownDetail = all.find((role) => role.name === (detail ?? selected)) ?? all[0];
+	const shownRole = all.find((role) => role.name === (detail ?? selected)) ?? all[0];
 
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
 
@@ -206,6 +225,38 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		setOpen(false);
 	};
 
+	const pickModel = (row: Rows[number], model: ModelInfo) => {
+		const thinking =
+			current !== null && current !== undefined && current.provider === row.provider && current.model === model.model
+				? current.thinking
+				: thinkingFor(model);
+		action.run((ctx) =>
+			configure.setModel(
+				{
+					conversation,
+					model: {
+						provider: row.provider as ModelChoice["provider"],
+						model: model.model as ModelChoice["model"],
+						thinking,
+					},
+				},
+				ctx,
+			),
+		);
+		setOpen(false);
+	};
+
+	const show = (next: View) => {
+		setView(next);
+		setSearch("");
+		setModelPicked(undefined);
+	};
+	const selectRole = (name: string) => {
+		setView({ kind: "roles" });
+		setSearch("");
+		setDetail(name);
+	};
+
 	const chat = all.filter((role) => role.kind === "chat");
 	const kinds = all.filter((role) => role.kind === "kind");
 	const matches = (role: Role) =>
@@ -220,17 +271,74 @@ export function RolePicker({ where }: ComposerButtonProps) {
 						{ label: `Chat roles ${chat.length}`, roles: chat.filter(matches) },
 						{ label: `Kind roles ${kinds.length}`, roles: kinds.filter(matches) },
 					];
-	const info = modelInfo(shownDetail, rows);
+	const info = modelInfo(shownRole, rows);
 	const currentModel =
 		current === null || current === undefined
 			? undefined
 			: rows?.find((row) => row.provider === current.provider)?.models.find((item) => item.model === current.model);
 	const counts = { all: all.length, chat: chat.length, kind: kinds.length };
 
+	const allRows = rows ?? [];
+	const modelTotal = allRows.reduce((sum, row) => sum + row.models.length, 0);
+	const providerRows = view.kind === "provider" ? allRows.filter((row) => row.provider === view.provider) : allRows;
+	const searchText = search.trim().toLowerCase();
+	const modelMatches = (row: Rows[number], model: ModelInfo) =>
+		searchText === "" ||
+		`${model.name} ${model.model} ${row.name} ${row.providerName ?? ""}`.toLowerCase().includes(searchText);
+	const modelKey = (row: Rows[number], model: ModelInfo) => `${row.provider}/${model.model}`;
+	const modelGroups =
+		view.kind === "roles"
+			? []
+			: providerRows
+					.map((row) => ({ row, models: row.models.filter((model) => modelMatches(row, model)) }))
+					.filter((group) => group.models.length > 0);
+	const modelItems: readonly ModelItem[] = modelGroups.flatMap((group) =>
+		group.models.map((model) => ({ row: group.row, model })),
+	);
+	const shownModel = modelItems.find((item) => modelKey(item.row, item.model) === modelPicked) ?? modelItems[0];
+	const shownModelKey = shownModel === undefined ? "" : modelKey(shownModel.row, shownModel.model);
+	const modelRoles =
+		shownModel === undefined
+			? []
+			: all.filter((role) => {
+					const target = choice(role, rows);
+					return (
+						target !== undefined &&
+						target.provider === shownModel.row.provider &&
+						target.model === shownModel.model.model
+					);
+				});
+	const total =
+		view.kind === "roles"
+			? counts.all
+			: view.kind === "provider"
+				? (allRows.find((row) => row.provider === view.provider)?.models.length ?? 0)
+				: modelTotal;
+
 	const tabButton = (id: Tab, label: string) => (
 		<button className={styles.tab} data-active={tab === id} key={id} onClick={() => setTab(id)} type="button">
 			{label} {counts[id]}
 		</button>
+	);
+
+	const roleChips = (
+		<div className={styles.roleChips}>
+			{all.map((role) => (
+				<button
+					className={styles.roleChip}
+					data-active={
+						view.kind === "roles"
+							? role.name === shownRole?.name
+							: modelRoles.some((item) => item.name === role.name)
+					}
+					key={role.name}
+					onClick={() => selectRole(role.name)}
+					type="button"
+				>
+					{role.name}
+				</button>
+			))}
+		</div>
 	);
 
 	const hub = (
@@ -245,103 +353,210 @@ export function RolePicker({ where }: ComposerButtonProps) {
 						placeholder="Search models…"
 						value={search}
 					/>
-					<span className={styles.count}>{counts.all}</span>
+					<span className={styles.count}>{total}</span>
 				</header>
 				<div className={styles.body}>
 					<nav className={styles.nav}>
-						<div className={styles.navItem} data-active="true">
+						<button
+							className={styles.navItem}
+							data-active={view.kind === "roles"}
+							onClick={() => show({ kind: "roles" })}
+							type="button"
+						>
 							<span>Roles</span>
 							<span>{counts.all}</span>
-						</div>
-						<div className={styles.navItem}>
+						</button>
+						<button
+							className={styles.navItem}
+							data-active={view.kind === "all"}
+							onClick={() => show({ kind: "all" })}
+							type="button"
+						>
 							<span>All models</span>
-							<span>{rows?.reduce((sum, row) => sum + row.models.length, 0) ?? 0}</span>
-						</div>
+							<span>{modelTotal}</span>
+						</button>
 						<div className={styles.navHead}>Providers</div>
-						{(rows ?? []).slice(0, 8).map((row) => (
-							<div className={styles.navItem} key={row.provider}>
+						{allRows.map((row) => (
+							<button
+								className={styles.navItem}
+								data-active={view.kind === "provider" && view.provider === row.provider}
+								key={row.provider}
+								onClick={() => show({ kind: "provider", provider: row.provider })}
+								type="button"
+							>
 								<span>{row.name}</span>
 								<span>{row.models.length}</span>
-							</div>
+							</button>
 						))}
 					</nav>
 					<div className={styles.main}>
-						<div className={styles.tabs}>
-							{tabButton("all", "All")}
-							{tabButton("chat", "Chat")}
-							{tabButton("kind", "Kinds")}
-						</div>
-						<div className={styles.rows}>
-							{groups.map((group) => (
-								<div key={group.label}>
-									<div className={styles.groupHead}>
-										<span>{group.label}</span>
-										<span>Model</span>
-										<span>Thinking</span>
-									</div>
-									{group.roles.map((role) => (
-										<button
-											className={`${styles.row} ${role.enabled ? "" : styles.off}`}
-											data-active={role.name === shownDetail?.name}
-											key={role.name}
-											onClick={() => setDetail(role.name)}
-											type="button"
-										>
-											<span className={styles.name}>
-												<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
-												{role.cycle === undefined ? null : (
-													<span className={styles.chip}>cycle {role.cycle}</span>
-												)}
-												{role.annotation === undefined ? null : (
-													<span className={styles.annotation}>{role.annotation}</span>
-												)}
-											</span>
-											<span className={styles.model}>{route(role)}</span>
-											<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
-										</button>
+						{view.kind === "roles" ? (
+							<>
+								<div className={styles.tabs}>
+									{tabButton("all", "All")}
+									{tabButton("chat", "Chat")}
+									{tabButton("kind", "Kinds")}
+								</div>
+								<div className={styles.rows}>
+									{groups.map((group) => (
+										<div key={group.label}>
+											<div className={styles.groupHead}>
+												<span>{group.label}</span>
+												<span>Model</span>
+												<span>Thinking</span>
+											</div>
+											{group.roles.map((role) => (
+												<button
+													className={`${styles.row} ${role.enabled ? "" : styles.off}`}
+													data-active={role.name === shownRole?.name}
+													key={role.name}
+													onClick={() => setDetail(role.name)}
+													type="button"
+												>
+													<span className={styles.name}>
+														<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
+														{role.cycle === undefined ? null : (
+															<span className={styles.chip}>cycle {role.cycle}</span>
+														)}
+														{role.annotation === undefined ? null : (
+															<span className={styles.annotation}>{role.annotation}</span>
+														)}
+													</span>
+													<span className={styles.model}>{route(role)}</span>
+													<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+												</button>
+											))}
+										</div>
 									))}
 								</div>
-							))}
-						</div>
+							</>
+						) : (
+							<>
+								<div className={styles.tabs}>
+									<span className={`${styles.tab} ${styles.tabStatic}`} data-active="true">
+										{view.kind === "provider"
+											? (allRows.find((row) => row.provider === view.provider)?.name ?? "Provider")
+											: "All models"}{" "}
+										{modelItems.length}
+									</span>
+								</div>
+								<div className={styles.rows}>
+									{modelGroups.length === 0 ? (
+										<div className={styles.groupHead}>
+											<span>No models</span>
+										</div>
+									) : null}
+									{modelGroups.map((group) => (
+										<div key={group.row.provider}>
+											<div className={styles.groupHead}>
+												<span>{`${group.row.name} ${group.models.length}`}</span>
+												<span>Model</span>
+												<span>Context</span>
+											</div>
+											{group.models.map((model) => {
+												const modelId = modelKey(group.row, model);
+												return (
+													<button
+														className={styles.row}
+														data-active={modelId === shownModelKey}
+														key={modelId}
+														onClick={() => setModelPicked(modelId)}
+														type="button"
+													>
+														<span className={styles.name}>{model.name}</span>
+														<span className={styles.model}>{model.model}</span>
+														<span className={styles.thinking}>
+															{model.contextWindow.toLocaleString()}
+														</span>
+													</button>
+												);
+											})}
+										</div>
+									))}
+								</div>
+							</>
+						)}
 					</div>
 					<aside className={styles.detail}>
-						<div className={styles.detailTitle}>{info?.name ?? "Auto-selected model"}</div>
-						<div className={styles.detailName}>{shownDetail?.model ?? "auto"}</div>
-						<Fact label="Context" value={info === undefined ? "auto" : info.contextWindow.toLocaleString()} />
-						<Fact
-							label="Price"
-							value={info === undefined ? "—" : `$${info.cost.input}/$${info.cost.output} per M`}
-						/>
-						<Fact label="Reasoning" value={info?.reasoning === true ? "yes" : "no"} />
-						<Fact label="Role" value={shownDetail?.name ?? "—"} />
-						<Fact label="Thinking" value={shownDetail?.thinkingLevel ?? "—"} />
-						<Fact label="Source" value="configured" />
-						<div className={styles.muted}>Roles</div>
-						<div className={styles.roleChips}>
-							{all.map((role) => (
-								<span className={styles.roleChip} data-active={role.name === shownDetail?.name} key={role.name}>
-									{role.name}
-								</span>
-							))}
-						</div>
+						{view.kind === "roles" ? (
+							<>
+								<div className={styles.detailTitle}>{info?.name ?? "Auto-selected model"}</div>
+								<div className={styles.detailName}>{shownRole?.model ?? "auto"}</div>
+								<Fact
+									label="Context"
+									value={info === undefined ? "auto" : info.contextWindow.toLocaleString()}
+								/>
+								<Fact
+									label="Price"
+									value={info === undefined ? "—" : `$${info.cost.input}/$${info.cost.output} per M`}
+								/>
+								<Fact label="Reasoning" value={info?.reasoning === true ? "yes" : "no"} />
+								<Fact label="Role" value={shownRole?.name ?? "—"} />
+								<Fact label="Thinking" value={shownRole?.thinkingLevel ?? "—"} />
+								<Fact label="Source" value="configured" />
+								<div className={styles.muted}>Roles</div>
+								{roleChips}
+							</>
+						) : shownModel === undefined ? (
+							<div className={styles.muted}>No model selected.</div>
+						) : (
+							<>
+								<div className={styles.detailTitle}>{shownModel.model.name}</div>
+								<div
+									className={styles.detailName}
+								>{`${shownModel.row.provider}/${shownModel.model.model}`}</div>
+								<Fact label="Context" value={shownModel.model.contextWindow.toLocaleString()} />
+								<Fact
+									label="Price"
+									value={`$${shownModel.model.cost.input}/$${shownModel.model.cost.output} per M`}
+								/>
+								<Fact label="Reasoning" value={shownModel.model.reasoning ? "yes" : "no"} />
+								<Fact label="Provider" value={shownModel.row.name} />
+								<Fact
+									label="Thinking"
+									value={shownModel.model.reasoning ? thinkingFor(shownModel.model) : "off"}
+								/>
+								<div className={styles.muted}>Roles</div>
+								{roleChips}
+							</>
+						)}
 					</aside>
 				</div>
 				<footer className={styles.foot}>
-					<span className={styles.muted}>{shownDetail?.description ?? ""}</span>
+					<span className={styles.muted}>
+						{view.kind === "roles"
+							? (shownRole?.description ?? "")
+							: shownModel === undefined
+								? ""
+								: `${shownModel.model.name} · ${shownModel.row.name}`}
+					</span>
 					<div className={styles.footRight}>
 						<button className={styles.action} onClick={() => setOpen(false)} type="button">
 							Close
 						</button>
-						<button
-							className={`${styles.action} ${styles.primary}`}
-							disabled={shownDetail === undefined || choice(shownDetail, rows) === undefined}
-							onClick={() => {
-								if (shownDetail !== undefined) pick(shownDetail);
-							}}
-							type="button"
-						>
-							Use role
-						</button>
+						{view.kind === "roles" ? (
+							<button
+								className={`${styles.action} ${styles.primary}`}
+								disabled={shownRole === undefined || choice(shownRole, rows) === undefined}
+								onClick={() => {
+									if (shownRole !== undefined) pick(shownRole);
+								}}
+								type="button"
+							>
+								Use role
+							</button>
+						) : (
+							<button
+								className={`${styles.action} ${styles.primary}`}
+								disabled={shownModel === undefined}
+								onClick={() => {
+									if (shownModel !== undefined) pickModel(shownModel.row, shownModel.model);
+								}}
+								type="button"
+							>
+								Use model
+							</button>
+						)}
 					</div>
 				</footer>
 			</div>
@@ -351,7 +566,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	return (
 		<>
 			<button className={styles.trigger} onClick={() => setOpen(true)} type="button">
-				{currentModel?.name ?? current?.model ?? "Choose model"} <span className={styles.chevron}>▾</span>
+				{currentModel?.name ?? current?.model ?? "Choose model"}
+				{current?.thinking === undefined ? null : <span className={styles.level}>{current.thinking}</span>}
+				<span className={styles.chevron}>▾</span>
 			</button>
 			{open ? createPortal(hub, document.body) : null}
 		</>

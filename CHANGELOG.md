@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0]
+
+### Added
+
+- The Roles modal's sidebar works: **Roles**, **All models** and each provider switch the list, search filters the models, and a model's detail shows its facts, the roles that route to it, and **Use model** to pick it directly for the conversation.
+- Role chips in the detail column jump to that role's view.
+- The composer trigger shows the current thinking (reasoning) level beside the model name.
+
 ## [0.4.1]
 
 ### Changed
