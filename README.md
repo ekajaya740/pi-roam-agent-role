@@ -163,8 +163,10 @@ npm install --ignore-scripts
 npm run format
 npm run check
 npm test
+npm run test:page
 ```
 
-`npm run check` runs TypeScript, Biome and `pi-roam plugin check`.
+`npm run check` runs TypeScript, Biome and `pi-roam plugin check`. `npm run test:page` opens the Roles page in Chromium
+(a phone's viewport) and needs a Chromium (`CHROMIUM_BIN`, else Chrome or Chromium on the `PATH`).
 
 See [CREDITS.md](./CREDITS.md).

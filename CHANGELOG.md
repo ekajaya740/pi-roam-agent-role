@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1]
+
+### Fixed
+
+- The Roles page's Usage tab fits a phone: the summary and a role's figures wrap instead of overflowing, and in the
+  Sessions view a session's role sits on two lines (name, uses and how on the first, its bar across the second).
+
 ## [0.8.0]
 
 ### Added
