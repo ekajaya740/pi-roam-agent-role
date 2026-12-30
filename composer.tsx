@@ -77,9 +77,31 @@ function recordUse(use: { readonly role?: string; readonly model?: string; reado
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(use),
-	}).catch(() => {
-		// Statistics are best effort: a failed write never stops a pick.
-	});
+	}).then(
+		(response) => {
+			if (!response.ok) console.error(`pi-roam-agent-role: recording a use failed: ${response.status}`);
+		},
+		(error: unknown) => {
+			console.error("pi-roam-agent-role: recording a use failed", error);
+		},
+	);
+}
+
+/** The roles whose model and thinking level are `model`'s: what a model in effect routes to. */
+function rolesOfModel(roles: readonly Role[], rows: Rows | undefined, model: ModelChoice | null | undefined): string[] {
+	if (model === null || model === undefined) return [];
+	const matched: string[] = [];
+	for (const role of roles) {
+		const target = choice(role, rows);
+		if (
+			target !== undefined &&
+			target.provider === model.provider &&
+			target.model === model.model &&
+			target.thinking === model.thinking
+		)
+			matched.push(role.name);
+	}
+	return matched;
 }
 
 type Role = {
@@ -205,6 +227,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const action = useAction(configure);
 	const offered = useSessionModels(where.workspace, "own");
 	const rows = offered.kind === "ready" ? (offered.rows as Rows) : undefined;
+	const canPick = session !== undefined && conversation !== undefined && configure !== undefined;
+	const canPickRef = useRef(canPick);
+	canPickRef.current = canPick;
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
 	const [picked, setPicked] = useState<string | undefined>();
 	const [open, setOpen] = useState(false);
@@ -214,6 +239,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const [view, setView] = useState<View>({ kind: "roles" });
 	const [modelPicked, setModelPicked] = useState<string | undefined>();
 	const trigger = useRef<HTMLButtonElement | null>(null);
+	// The model this composer last recorded a use for: a change to another one is a use made outside the hub too.
+	const recorded = useRef<string>("");
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
 	useEffect(() => {
 		try {
@@ -266,6 +293,20 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		agent.kind === "ready"
 			? (settings?.find((setting) => setting.conversation === conversation)?.model ?? agent.held.data.model)
 			: undefined;
+	const signature =
+		current === undefined || current === null ? "" : `${current.provider}/${current.model}/${current.thinking}`;
+	const currentModelKey = current === undefined || current === null ? "" : `${current.provider}/${current.model}`;
+	const matchedKey = rolesOfModel(roles, rows, current).join(",");
+	useEffect(() => {
+		if (!canPickRef.current || signature === "") return;
+		const before = recorded.current;
+		recorded.current = signature;
+		// The first model seen is where the conversation already was, not a use; a later change is one, whichever way it
+		// was made (the hub, `/model`, Change model…, another device).
+		if (before === "" || before === signature) return;
+		const [role] = matchedKey === "" ? [] : matchedKey.split(",");
+		recordUse(role !== undefined ? { role, via: "session" } : { model: currentModelKey, via: "session" });
+	}, [signature, matchedKey, currentModelKey]);
 	const same = (role: Role | undefined): boolean => {
 		if (role === undefined) return false;
 		const target = choice(role, rows);
@@ -284,7 +325,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 
 	// `/model` in the composer: Enter on a draft of exactly that opens this hub instead of sending it to the agent, and
 	// the draft is cleared. The composer's own key handling listens below this panel, so a capture listener runs first.
-	const canPick = session !== undefined && conversation !== undefined && configure !== undefined;
 	useEffect(() => {
 		const panel = trigger.current?.closest<HTMLElement>("[data-composer]");
 		if (!canPick || panel === null || panel === undefined) return;
@@ -331,6 +371,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			// The pick still applies; only its memory is lost.
 		}
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
+		recorded.current = `${model.provider}/${model.model}/${model.thinking}`;
 		recordUse({ role: role.name, via: "picker" });
 		setOpen(false);
 	};
@@ -353,6 +394,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				ctx,
 			),
 		);
+		recorded.current = `${row.provider}/${model.model}/${thinking}`;
 		recordUse({ model: `${row.provider}/${model.model}`, via: "model" });
 		setOpen(false);
 	};

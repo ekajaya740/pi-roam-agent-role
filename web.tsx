@@ -153,32 +153,36 @@ function RolesApp() {
 	);
 	const usesOf = (name: string): number => stats?.roles.find((row) => row.role === name)?.uses ?? 0;
 	const usage: readonly RoleUsage[] = (stats?.roles ?? []).filter((row) => row.uses > 0);
+	const top = usage[0]?.uses ?? 1;
 	const resolved = task.trim() === "" ? undefined : resolveTask(catalog.roles, task);
 
 	return (
 		<div className={styles.app}>
-			<div className={styles.task}>
-				<input
-					className={styles.taskInput}
-					aria-label={t("taskPlaceholder")}
-					placeholder={t("taskPlaceholder")}
-					value={task}
-					onChange={(event) => setTask(event.currentTarget.value)}
-				/>
-				{resolved?.kind === "role" ? (
-					<span className={styles.taskResult} data-task-result={resolved.candidate.role.name}>
-						{`${t("taskFor")}: ${resolved.candidate.role.name} — ${resolved.candidate.role.model ?? t("auto")} · ${resolved.candidate.role.thinkingLevel ?? "—"}`}
-					</span>
-				) : resolved?.kind === "ambiguous" ? (
-					<span className={styles.taskResult} data-task-result="ambiguous">
-						{`${t("taskAmbiguous")}: ${resolved.candidates.map((candidate) => candidate.role.name).join(", ")}`}
-					</span>
-				) : resolved?.kind === "none" ? (
-					<span className={styles.taskResult} data-task-result="none">
-						{t("taskNone")}
-					</span>
-				) : null}
-			</div>
+			<header className={styles.head}>
+				<h1 className={styles.title}>{t("app")}</h1>
+				<div className={styles.task}>
+					<input
+						className={styles.taskInput}
+						aria-label={t("taskPlaceholder")}
+						placeholder={t("taskPlaceholder")}
+						value={task}
+						onChange={(event) => setTask(event.currentTarget.value)}
+					/>
+					{resolved?.kind === "role" ? (
+						<span className={styles.taskResult} data-task-result={resolved.candidate.role.name}>
+							{`${t("taskFor")}: ${resolved.candidate.role.name} — ${resolved.candidate.role.model ?? t("auto")} · ${resolved.candidate.role.thinkingLevel ?? "—"}`}
+						</span>
+					) : resolved?.kind === "ambiguous" ? (
+						<span className={styles.taskResult} data-task-result="ambiguous">
+							{`${t("taskAmbiguous")}: ${resolved.candidates.map((candidate) => candidate.role.name).join(", ")}`}
+						</span>
+					) : resolved?.kind === "none" ? (
+						<span className={styles.taskResult} data-task-result="none">
+							{t("taskNone")}
+						</span>
+					) : null}
+				</div>
+			</header>
 			<div className={styles.tabs} data-roles-tabs>
 				{tabButton("all", t("all"), catalog.roles.length)}
 				{tabButton("chat", t("chat"), chat.length)}
@@ -186,42 +190,51 @@ function RolesApp() {
 				{tabButton("usage", t("usage"), stats?.total ?? 0)}
 			</div>
 			{tab === "usage" ? (
-				<div data-usage-table>
-					<div className={styles.usageHead}>
-						<span>{t("role")}</span>
-						<span>{t("uses")}</span>
-						<span>{t("lastUsed")}</span>
-						<span>{t("via")}</span>
+				<div className={styles.usage} data-usage-table>
+					<div className={styles.usageSummary}>
+						<span>{`${stats?.total ?? 0} ${t("uses").toLowerCase()} · ${usage.length} ${t("roles").toLowerCase()}`}</span>
+						{stats !== undefined && stats.total > 0 ? (
+							<Button pending={false} onClick={clearStats}>
+								{t("clearUsage")}
+							</Button>
+						) : null}
 					</div>
-					{usage.length === 0 ? <Text data-usage-empty>{t("usageEmpty")}</Text> : null}
+					{usage.length === 0 ? (
+						<p className={styles.empty} data-usage-empty>
+							{t("usageEmpty")}
+						</p>
+					) : null}
 					{usage.map((row) => (
 						<div className={styles.usageRow} data-usage={row.role} key={row.role}>
-							<span className={styles.name}>{row.role}</span>
-							<span className={styles.model}>{row.uses}</span>
-							<span className={styles.thinking}>
-								{row.lastUsedAt === null ? "—" : new Date(row.lastUsedAt).toLocaleString()}
-							</span>
-							<span className={styles.thinking}>
-								{Object.entries(row.byVia)
-									.map(([via, count]) => `${via} ${count}`)
-									.join(" · ")}
-							</span>
+							<div className={styles.usageTop}>
+								<span className={styles.usageName}>{row.role}</span>
+								<span className={styles.usageCount}>{row.uses}</span>
+							</div>
+							<div className={styles.bar}>
+								<span
+									className={styles.barFill}
+									style={{ width: `${Math.max(6, Math.round((row.uses / top) * 100))}%` }}
+								/>
+							</div>
+							<div className={styles.usageMeta}>
+								<span>{ago(row.lastUsedAt)}</span>
+								<span className={styles.viaChips}>
+									{Object.entries(row.byVia).map(([via, count]) => (
+										<span className={styles.chip} key={via}>{`${via} ×${count}`}</span>
+									))}
+								</span>
+							</div>
 						</div>
 					))}
-					{stats !== undefined && stats.total > 0 ? (
-						<Button pending={false} onClick={clearStats}>
-							{t("clearUsage")}
-						</Button>
-					) : null}
 				</div>
 			) : (
 				groups.map((group) => (
-					<div key={group.id}>
+					<section className={styles.group} key={group.id}>
 						<div className={styles.groupHead}>
 							<span>{`${group.id === "chat" ? "Chat roles" : "Kind roles"} ${group.roles.length}`}</span>
 							<span>{t("model")}</span>
 							<span>{t("thinking")}</span>
-							<span>{t("uses")}</span>
+							<span className={styles.usesHead}>{t("uses")}</span>
 						</div>
 						{group.roles.length === 0 && <Text data-roles-empty>{t("noRoles")}</Text>}
 						{group.roles.map((role) => (
@@ -240,19 +253,38 @@ function RolesApp() {
 								</button>
 								<span className={styles.model}>{role.model ?? t("auto")}</span>
 								<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
-								<span className={styles.thinking}>{usesOf(role.name)}</span>
+								<span className={styles.uses}>{usesOf(role.name)}</span>
 							</div>
 						))}
-					</div>
+					</section>
 				))
 			)}
-			{catalog.findings.length > 0 && <Text>{t("findings")}</Text>}
-			{catalog.findings.map((finding) => (
-				<Text key={`${finding.file}:${finding.message}`}>
-					{finding.level}: {finding.file} — {finding.message}
-				</Text>
-			))}
+			{catalog.findings.length > 0 && (
+				<section className={styles.findings}>
+					<Text>{t("findings")}</Text>
+					{catalog.findings.map((finding) => (
+						<Text key={`${finding.file}:${finding.message}`}>
+							{`${finding.level}: ${finding.file} — ${finding.message}`}
+						</Text>
+					))}
+				</section>
+			)}
 			{error !== undefined && <Text>{error}</Text>}
 		</div>
 	);
+}
+
+/** A time as "3 min ago": the last use, in the reader's language. */
+function ago(iso: string | null): string {
+	if (iso === null) return "—";
+	const when = new Date(iso).getTime();
+	if (Number.isNaN(when)) return "—";
+	const seconds = Math.round((when - Date.now()) / 1000);
+	const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+	if (Math.abs(seconds) < 60) return format.format(seconds, "second");
+	const minutes = Math.round(seconds / 60);
+	if (Math.abs(minutes) < 60) return format.format(minutes, "minute");
+	const hours = Math.round(minutes / 60);
+	if (Math.abs(hours) < 24) return format.format(hours, "hour");
+	return format.format(Math.round(hours / 24), "day");
 }
