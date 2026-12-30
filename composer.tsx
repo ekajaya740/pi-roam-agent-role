@@ -143,17 +143,13 @@ type View =
 
 type Tab = "all" | "chat" | "kind";
 
-/** The footer without the built-in model and thinking pickers: the roles part beside it is the switcher. */
-export function RoleFooter({ location, figures }: ComposerFooterViewProps) {
-	return (
-		<>
-			<div />
-			<div>
-				{location}
-				{figures}
-			</div>
-		</>
-	);
+/**
+ * The footer without the built-in model and thinking pickers: the roles part beside it is the switcher. It keeps the
+ * built-in row's own layout (its `.details` flex row, the location and figures at its end, wrapping as a whole), which a
+ * plain wrapper of its own would lose (the location icon and figures would stack).
+ */
+export function RoleFooter(props: ComposerFooterViewProps) {
+	return <props.BuiltIn {...props} pickers={null} />;
 }
 
 /** The role's model choice among the models this session offers. */
