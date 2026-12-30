@@ -1,4 +1,4 @@
-// The Roles page on a phone: its Usage tab lists the roles and the sessions that used them, each session's roles
+// The Role stats page on a phone: its Usage tab lists the roles and the sessions that used them, each session's roles
 // within the screen's width. Run with `npm run test:page`.
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -68,15 +68,15 @@ it("the Usage tab lists roles and their sessions within a phone's width", { time
 	const opened = await openPage({ plugins: [plugin], as: owner, viewport: PHONE }, context);
 	try {
 		const browser = opened.browser;
-		// Home offers the Roles page as a tile.
+		// Home offers the Role stats page as a tile.
 		await opened.open(homePath([]));
 		await browser.wait(`!!document.querySelector('[data-app-tile="ekajaya.role.tile"]')`);
-		assert.match(await browser.text('[data-app-tile="ekajaya.role.tile"]'), /Roles/);
+		assert.match(await browser.text('[data-app-tile="ekajaya.role.tile"]'), /Role stats/);
 		await opened.open(homePath([], RoleApp));
 		await browser.wait(`!!document.querySelector("[data-roles-tabs]")`);
 		await press(browser, "[data-roles-tabs]", "Usage");
 		await browser.wait(`!!document.querySelector("[data-usage-table]")`);
-		await press(browser, "[data-usage-views]", "Sessions");
+		await press(browser, "[data-usage-views]", "By session");
 		await browser.wait(`document.querySelectorAll("[data-usage-sessions] [data-session]").length === 3`);
 		const layout = await browser.evaluate<{
 			readonly visible: boolean;

@@ -227,14 +227,14 @@ function RolesApp() {
 					</div>
 					<div className={styles.tabs} data-usage-views>
 						<Button data-active={usageView === "roles"} pending={false} onClick={() => setUsageView("roles")}>
-							{`${t("roles")} ${usage.length}`}
+							{`${t("byRole")} ${usage.length}`}
 						</Button>
 						<Button
 							data-active={usageView === "sessions"}
 							pending={false}
 							onClick={() => setUsageView("sessions")}
 						>
-							{`${t("sessions")} ${sessionRows.length}`}
+							{`${t("bySession")} ${sessionRows.length}`}
 						</Button>
 					</div>
 					{usageView === "roles" ? (

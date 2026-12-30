@@ -40,11 +40,17 @@ export const ModelCommand: Command = {
 	keys: ["alt+m"],
 };
 
-/** Roles…: opens the Roles page, whose Usage tab holds the statistics; found by "roles" and "usage". */
+/** Role stats…: opens the Role stats page (the catalog, its toggles and the usage statistics); found by "stats",
+ * "statistics", "usage" and "roles". */
 export const RolesCommand: Command = {
 	id: rolePlugin.id("roles"),
 	title: messages.message("app"),
-	searchTerms: [messages.message("usage"), messages.message("roles")],
+	searchTerms: [
+		messages.message("statistics"),
+		messages.message("usage"),
+		messages.message("roles"),
+		messages.message("app"),
+	],
 	icon: SmartToyIcon,
 };
 
@@ -406,7 +412,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				}
 			: undefined,
 	);
-	// Roles…: the command menu's way to the Roles page (the role catalog and the usage statistics).
+	// Role stats…: the command menu's way to the Role stats page (the role catalog and the usage statistics).
 	useCommand(RolesCommand, () => navigate(homePath([], RoleApp)));
 
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
@@ -772,7 +778,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 							}}
 							type="button"
 						>
-							Roles page…
+							Role stats…
 						</button>
 						<button className={styles.action} onClick={() => setOpen(false)} type="button">
 							Close

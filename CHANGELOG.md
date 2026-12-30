@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.4]
+
+### Changed
+
+- The page is named **Role stats** instead of "Roles", so it is clear where the statistics live: the Home tile, the
+  page title, the command menu's **Role stats…** command (found by "stats", "statistics", "roles" and "usage") and the
+  **Role stats…** button in the composer's Models hub. The Usage tab's two views are **By role** and **By session**, and
+  the disabled-role notes say "the Role stats page".
+
 ## [0.8.3]
 
 ### Fixed

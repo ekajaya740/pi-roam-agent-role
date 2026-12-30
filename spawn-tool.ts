@@ -52,7 +52,7 @@ export function roleRoute(role: string, catalog: Catalog): { readonly route: Rol
 	const wanted = role.trim().toLowerCase();
 	const found = catalog.roles.find((item) => item.name === wanted);
 	if (found === undefined) return { error: `no role named ${role}` };
-	if (!found.enabled) return { error: `role ${role} is disabled on the Roles page` };
+	if (!found.enabled) return { error: `role ${role} is disabled on the Role stats page` };
 	return {
 		route: {
 			name: found.name,

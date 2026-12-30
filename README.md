@@ -2,10 +2,10 @@
 
 omp's model roles for Pi Roam: named routing slots for chat turns, subagents and specialized work.
 
-The Roles page is the same hub omp shows: **All 16**, **Chat 11**, **Kinds 5**. It lists each role's model and
-thinking level, and its chat roles replace the composer's model/thinking switchers with one role switcher. The Roles
-page is its own app: open it from the **Roles** tile on Home, the command menu's **Roles…** command (found by "roles"
-and "usage"), or the **Roles page…** button in the composer's Models hub.
+The Role stats page is the same hub omp shows: **All 16**, **Chat 11**, **Kinds 5**. It lists each role's model and
+thinking level, and its chat roles replace the composer's model/thinking switchers with one role switcher. The Role
+stats page is its own app: open it from the **Role stats** tile on Home, the command menu's **Role stats…** command
+(found by "stats", "statistics", "roles" and "usage"), or the **Role stats…** button in the composer's Models hub.
 
 ## Roles
 
@@ -99,7 +99,7 @@ The `role_for_task` tool answers which role a task uses and whether that role's 
   you can check which role is in effect.
 - Omit `task` to list every role's route.
 
-The Roles page has the same lookup in a box above the tabs: type a task and it names the role, its model and its
+The Role stats page has the same lookup in a box above the tabs: type a task and it names the role, its model and its
 thinking level.
 
 `role_spawn_with_fallback` takes a `role` name beside `model`: it reads the role's model, fallback model and thinking
@@ -115,12 +115,12 @@ The plugin records each time a role is used:
 - a subagent spawned with `role_spawn_with_fallback` given a `role` (`spawn`).
 
 Each use is one JSON line appended to `~/.config/pi/roles.usage.jsonl` (`PI_ROAM_ROLES_USAGE` overrides the path):
-`at`, `role` (or `model`), `via`, and where it happened: `session` (the session's id) and `conversation`. The Roles
-page has a **Usage** tab with two views:
+`at`, `role` (or `model`), `via`, and where it happened: `session` (the session's id) and `conversation`. The Role
+stats page has a **Usage** tab with two views:
 
-- **Roles**: every used role, busiest first, with its uses, the number of sessions it was used in, its last use and
+- **By role**: every used role, busiest first, with its uses, the number of sessions it was used in, its last use and
   how it was used;
-- **Sessions**: every session that used a role, most recently used first, named from the session (a use recorded
+- **By session**: every session that used a role, most recently used first, named from the session (a use recorded
   before sessions were kept, or without one, sits under "Session not recorded"), with the roles it used busiest first,
   each role's uses and how it was used.
 
@@ -171,7 +171,7 @@ npm test
 npm run test:page
 ```
 
-`npm run check` runs TypeScript, Biome and `pi-roam plugin check`. `npm run test:page` opens the Roles page in Chromium
+`npm run check` runs TypeScript, Biome and `pi-roam plugin check`. `npm run test:page` opens the Role stats page in Chromium
 (a phone's viewport) and needs a Chromium (`CHROMIUM_BIN`, else Chrome or Chromium on the `PATH`).
 
 See [CREDITS.md](./CREDITS.md).

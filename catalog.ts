@@ -296,7 +296,7 @@ role has no model; the subagent then inherits the caller's.
 
 ${roles.length === 0 ? "No roles are enabled." : lines.join("\n")}
 
-If a role you want is missing, ask the person to enable it on the Roles page.
+If a role you want is missing, ask the person to enable it on the Role stats page.
 `;
 }
 
