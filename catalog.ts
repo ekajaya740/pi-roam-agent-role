@@ -47,8 +47,11 @@ export function installBundled(): void {
 	if (!existsSync(source)) return;
 	const target = join(paths.root, "bundled");
 	mkdirSync(target, { recursive: true });
-	for (const entry of readdirSync(source)) {
-		if (!entry.endsWith(".md")) continue;
+	const shipped = new Set(readdirSync(source).filter((entry) => entry.endsWith(".md")));
+	for (const entry of readdirSync(target)) {
+		if (entry.endsWith(".md") && !shipped.has(entry)) rmSync(join(target, entry), { force: true });
+	}
+	for (const entry of shipped) {
 		writeFileSync(join(target, entry), readFileSync(join(source, entry)));
 	}
 }
@@ -184,6 +187,31 @@ function layer(
 	return { roles, findings };
 }
 
+/** omp's role order: chat roles, then the specialized kinds. */
+const ROLE_ORDER = [
+	"default",
+	"smol",
+	"slow",
+	"vision",
+	"plan",
+	"commit",
+	"tiny",
+	"memory",
+	"task",
+	"advisor",
+	"widget",
+	"image",
+	"web",
+	"speech",
+	"dictation",
+	"judge",
+];
+
+function roleOrder(name: string): number {
+	const index = ROLE_ORDER.indexOf(name);
+	return index === -1 ? ROLE_ORDER.length : index;
+}
+
 /** The resolved catalog: user roles override bundled ones by name. */
 export function readCatalog(): Catalog {
 	installBundled();
@@ -203,7 +231,7 @@ export function readCatalog(): Catalog {
 	const retry = retrySettings(settings, findings);
 	const disabled = new Set(disabledNames());
 	const roles = [...byName.values()]
-		.sort((left, right) => left.name.localeCompare(right.name))
+		.sort((left, right) => roleOrder(left.name) - roleOrder(right.name) || left.name.localeCompare(right.name))
 		.map((role) => {
 			const fallbackModel = fallbackFor(retry, role);
 			return {
@@ -226,7 +254,7 @@ export function skillText(catalog: Catalog): string {
 	const roles = catalog.roles.filter((role) => role.enabled);
 	const lines = roles.map((role) => {
 		const details = [
-			role.tools === undefined ? "tools: full access" : `tools: ${role.tools.join(", ")}`,
+			role.tools === undefined ? undefined : `tools: ${role.tools.join(", ")}`,
 			role.model === undefined ? undefined : `model: ${role.model}`,
 			role.fallbackModel === undefined ? undefined : `fallback: ${role.fallbackModel}`,
 			role.thinkingLevel === undefined ? undefined : `thinking: ${role.thinkingLevel}`,
@@ -235,19 +263,18 @@ export function skillText(catalog: Catalog): string {
 	});
 	return `---
 name: pi-roam-roles
-description: Role presets for Pi Roam subagents, with the tool allowlist and prompt each one uses.
+description: omp-style model roles for Pi Roam: routing slots for chat, subagents and specialized kinds.
 ---
 
-# Roles
+# Model roles
 
-Roles are Markdown presets. Read a role's file, then spawn it with the native subagent tool, passing the role body
-followed by the task as \`task\`. The role's tools are its hard boundary; omit them and the subagent has full access.
+These are omp's model roles: named routing slots, not personas. A role names the model and thinking level work uses.
+Chat roles route interactive turns, utilities and subagents; kind roles route image, search, speech, dictation and
+judgment models.
 
-Prefer a matching role before doing the work yourself.
-
-When a role lists a fallback, call \`role_spawn_with_fallback\` with its \`model\`, \`fallbackModel\` and the task; the tool
-retries automatically if Pi refuses the primary model. Otherwise call the native subagent spawn. A role without a
-model inherits the caller's model.
+Spawn a subagent at a role's route with \`role_spawn_with_fallback\`, passing the role's \`model\`, \`fallbackModel\` and
+the task. It retries once automatically when Pi refuses the primary model. Call the native subagent spawn when the role
+has no model; the subagent then inherits the caller's.
 
 ${roles.length === 0 ? "No roles are enabled." : lines.join("\n")}
 

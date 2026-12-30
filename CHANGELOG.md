@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0]
+
+### Changed
+
+- Roles are now omp's 16 model roles: 11 chat roles and the image, web, speech, dictation and judge kinds.
+- The Roles page is the omp model hub, with All/Chat/Kinds tabs and model/thinking columns.
+- The composer's model and thinking pickers are replaced by one Role switcher; picking a role writes its model choice.
+- `kind` is part of the role schema; the body is optional and `thinkingLevel` accepts omp's levels.
+
 ## [0.3.0]
 
 ### Added

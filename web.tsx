@@ -1,13 +1,18 @@
-// The Roles app: reads the resolved catalog from the plugin's route, and toggles a role's disabled state.
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+// The Roles app: omp's model hub, one row per routing slot. Reads the resolved catalog from the plugin's route and
+// toggles a role's disabled state.
+import { Button, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { AddIcon, appView, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, appView, Components, componentOf, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
+import { RoleFooter, RolePicker } from "./composer.tsx";
 import { CATALOG_PATH, RoleApp, TOGGLE_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./web.module.css";
 
 type CatalogRole = {
 	readonly name: string;
+	readonly kind: "chat" | "kind";
 	readonly description: string;
 	readonly tools?: readonly string[];
 	readonly model?: string;
@@ -22,6 +27,8 @@ type Finding = { readonly file: string; readonly level: "error" | "warning"; rea
 
 type Catalog = { readonly roles: readonly CatalogRole[]; readonly findings: readonly Finding[] };
 
+type Tab = "all" | "chat" | "kind";
+
 export default defineFacet((_host, self) => {
 	appView(self, {
 		id: RoleApp,
@@ -30,12 +37,16 @@ export default defineFacet((_host, self) => {
 		component: RolesApp,
 	});
 	self.contribute(Translations, messages.translations);
+	// omp's model hub replaces the composer's model/thinking switchers with one role switcher.
+	self.contribute(Components, [componentOf(ComposerFooterView, RoleFooter, { replaces: true })]);
+	composerPart(self, { slot: "footer", part: "ekajaya.role", component: RolePicker });
 });
 
 function RolesApp() {
 	const { t } = useMessages(messages);
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
 	const [error, setError] = useState<string | undefined>();
+	const [tab, setTab] = useState<Tab>("all");
 
 	useEffect(() => {
 		let live = true;
@@ -76,25 +87,57 @@ function RolesApp() {
 		return <Text>{error ?? "Loading roles…"}</Text>;
 	}
 
+	const chat = catalog.roles.filter((role) => role.kind === "chat");
+	const kinds = catalog.roles.filter((role) => role.kind === "kind");
+	const groups =
+		tab === "chat"
+			? [{ id: "chat" as const, label: t("chat"), roles: chat }]
+			: tab === "kind"
+				? [{ id: "kind" as const, label: t("kinds"), roles: kinds }]
+				: [
+						{ id: "chat" as const, label: t("chat"), roles: chat },
+						{ id: "kind" as const, label: t("kinds"), roles: kinds },
+					];
+	const tabButton = (id: Tab, label: string, count: number) => (
+		<Button key={id} data-active={tab === id} pending={false} onClick={() => setTab(id)}>
+			{`${label} ${count}`}
+		</Button>
+	);
+
 	return (
-		<Stack gap="small">
-			<Text data-roles-title>{t("roles")}</Text>
-			{catalog.roles.length === 0 && <Text data-roles-empty>{t("noRoles")}</Text>}
-			{catalog.roles.map((role) => (
-				<Stack key={role.name} gap="small">
-					<Text data-role-name>{role.name}</Text>
-					<Text>{role.description}</Text>
-					<Text>
-						{role.tools === undefined ? "tools: full access" : `tools: ${role.tools.join(", ")}`}
-						{role.model === undefined ? "" : ` · model: ${role.model}`}
-						{role.fallbackModel === undefined ? "" : ` · fallback: ${role.fallbackModel}`}
-						{role.source === "user" ? " · user" : " · bundled"}
-					</Text>
-					<Text>{role.path}</Text>
-					<Button pending={false} onClick={() => void toggle(role)}>
-						{role.enabled ? t("enabled") : t("disabled")}
-					</Button>
-				</Stack>
+		<div className={styles.app}>
+			<div className={styles.tabs} data-roles-tabs>
+				{tabButton("all", t("all"), catalog.roles.length)}
+				{tabButton("chat", t("chat"), chat.length)}
+				{tabButton("kind", t("kinds"), kinds.length)}
+			</div>
+			{groups.map((group) => (
+				<div key={group.id}>
+					<div className={styles.groupHead}>
+						<span>{`${group.id === "chat" ? "Chat roles" : "Kind roles"} ${group.roles.length}`}</span>
+						<span>{t("model")}</span>
+						<span>{t("thinking")}</span>
+					</div>
+					{group.roles.length === 0 && <Text data-roles-empty>{t("noRoles")}</Text>}
+					{group.roles.map((role) => (
+						<div
+							className={`${styles.row} ${role.enabled ? "" : styles.off}`}
+							data-role={role.name}
+							key={role.name}
+						>
+							<button
+								className={styles.name}
+								onClick={() => void toggle(role)}
+								title={role.description}
+								type="button"
+							>
+								{role.name}
+							</button>
+							<span className={styles.model}>{role.model ?? t("auto")}</span>
+							<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+						</div>
+					))}
+				</div>
 			))}
 			{catalog.findings.length > 0 && <Text>{t("findings")}</Text>}
 			{catalog.findings.map((finding) => (
@@ -103,6 +146,6 @@ function RolesApp() {
 				</Text>
 			))}
 			{error !== undefined && <Text>{error}</Text>}
-		</Stack>
+		</div>
 	);
 }

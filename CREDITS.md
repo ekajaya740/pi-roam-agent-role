@@ -2,9 +2,10 @@
 
 ## omp
 
-The role file format and the `tools` / `model` / `thinkingLevel` / `output` frontmatter follow the agent files of
-[omp](https://github.com/ekajaya740/omp), which is MIT licensed. This repository does not vendor omp code or text; it
-implements a compatible subset and rejects omp-only fields it cannot honor.
+The role names, routing descriptions and model-role semantics follow
+[oh-my-pi](https://github.com/can1357/oh-my-pi) (MIT), the omp reference: its `docs/models.md` and models/roles page.
+The role file format and the `tools` / `model` / `thinkingLevel` / `output` frontmatter follow omp's agent files. This
+repository does not vendor omp code; it implements a compatible subset and rejects omp-only fields it cannot honor.
 
 ## LangChain
 

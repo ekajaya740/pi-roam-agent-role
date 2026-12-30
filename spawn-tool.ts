@@ -56,7 +56,7 @@ export function choice(
 	return {
 		provider: provider ?? named,
 		model: modelId,
-		thinking: thinking ?? "medium",
+		thinking: thinking === undefined || thinking === "auto" ? "medium" : thinking,
 	};
 }
 

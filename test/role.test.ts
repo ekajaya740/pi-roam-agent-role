@@ -31,6 +31,7 @@ Review it.
 	assert.deepEqual(result.role.tools, ["read", "grep"]);
 	assert.equal(result.role.model, "provider/model");
 	assert.equal(result.role.instructions, "Review it.");
+	assert.equal(result.role.kind, "chat");
 });
 
 test("unsupported omp fields and unknown fields are errors", () => {
@@ -53,13 +54,16 @@ Body.
 	assert.match(messages, /unsupported omp field: autoloadSkills/);
 });
 
-test("a missing description or body keeps the role out", () => {
+test("a missing description keeps the role out and a body is optional", () => {
 	const result = toRole(parsed(`---\nformat: 1\nname: x\n---\n`), "/tmp/x.md", "user");
 	assert.ok("findings" in result);
-	assert.deepEqual(result.findings.map((finding) => finding.message).sort(), [
-		"body is required",
-		"description is required",
-	]);
+	assert.deepEqual(
+		result.findings.map((finding) => finding.message),
+		["description is required"],
+	);
+	const routable = toRole(parsed(`---\nformat: 1\nname: default\ndescription: Route.\n---\n`), "/tmp/d.md", "user");
+	assert.ok("role" in routable);
+	assert.equal(routable.role.instructions, "");
 });
 
 test("the catalog layers user over bundled and honors the disabled list", async () => {
@@ -96,7 +100,7 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 		);
 		const catalog = await import("../catalog.ts");
 		const resolved = catalog.readCatalog();
-		assert.equal(resolved.roles.length, 6);
+		assert.equal(resolved.roles.length, 17);
 		const reviewer = resolved.roles.find((role) => role.name === "reviewer");
 		assert.equal(reviewer?.description, "User.");
 		assert.equal(reviewer?.enabled, false);
@@ -116,7 +120,7 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 			JSON.stringify({ retry: { modelFallback: true, fallbackChains: { "console-ollama-cloud/*": [1] } } }),
 		);
 		const broken = catalog.readCatalog();
-		assert.equal(broken.roles.length, 6);
+		assert.equal(broken.roles.length, 17);
 		assert.equal(broken.roles.find((role) => role.name === "reviewer")?.fallbackModel, undefined);
 		assert.ok(
 			broken.findings.some(
@@ -140,6 +144,7 @@ test("a fallback chain matches the role name before its provider wildcard", asyn
 	const { fallbackFor } = await import("../catalog.ts");
 	const role = {
 		name: "reviewer",
+		kind: "chat" as const,
 		description: "Reviews.",
 		tools: undefined,
 		model: "a/model",
@@ -156,4 +161,21 @@ test("a fallback chain matches the role name before its provider wildcard", asyn
 	assert.equal(fallbackFor({ modelFallback: false, fallbackChains: { "a/*": ["b/*"] } }, role), undefined);
 	assert.equal(fallbackFor({ modelFallback: true, fallbackChains: {} }, role), undefined);
 	assert.equal(fallbackFor({ modelFallback: true, fallbackChains: { "a/*": ["b/*"] } }, role), "b/model");
+});
+
+test("the bundled roles are omp's 16, with judge among the kinds", async () => {
+	const { readdirSync } = await import("node:fs");
+	const directory = join(import.meta.dirname, "..", "roles");
+	const roles = readdirSync(directory)
+		.filter((entry) => entry.endsWith(".md"))
+		.map((entry) => {
+			const result = toRole(parsed(readFileSync(join(directory, entry), "utf8")), join(directory, entry), "bundled");
+			assert.ok("role" in result);
+			return result.role;
+		});
+	assert.equal(roles.length, 16);
+	assert.equal(roles.filter((role) => role.kind === "chat").length, 11);
+	assert.equal(roles.filter((role) => role.kind === "kind").length, 5);
+	assert.equal(roles.find((role) => role.name === "judge")?.kind, "kind");
+	assert.ok(roles.every((role) => role.description !== ""));
 });

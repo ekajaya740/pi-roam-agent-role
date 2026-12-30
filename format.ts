@@ -3,6 +3,7 @@
 
 export type Role = {
 	readonly name: string;
+	readonly kind: "chat" | "kind";
 	readonly description: string;
 	readonly tools: readonly string[] | undefined;
 	readonly model: string | undefined;
@@ -25,8 +26,9 @@ export type Parsed = {
 };
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const THINKING = new Set(["low", "medium", "high"]);
-const SUPPORTED = new Set(["format", "name", "description", "tools", "model", "thinkingLevel", "output"]);
+const THINKING = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"]);
+const KINDS = new Set(["chat", "kind"]);
+const SUPPORTED = new Set(["format", "kind", "name", "description", "tools", "model", "thinkingLevel", "output"]);
 const OMP_ONLY = new Set(["spawns", "autoloadSkills", "read-summarize"]);
 
 /** Splits one file into its frontmatter and body. */
@@ -141,6 +143,8 @@ export function toRole(
 	if (typeof name !== "string" || !NAME.test(name)) fail("name must be a kebab-case slug");
 	const description = data.description;
 	if (typeof description !== "string" || description.trim() === "") fail("description is required");
+	const kind = data.kind ?? "chat";
+	if (typeof kind !== "string" || !KINDS.has(kind)) fail("kind must be chat or kind");
 	const tools = data.tools;
 	if (tools !== undefined) {
 		if (!Array.isArray(tools) || tools.some((tool) => typeof tool !== "string" || tool === ""))
@@ -150,11 +154,10 @@ export function toRole(
 	if (model !== undefined && (typeof model !== "string" || !model.includes("/"))) fail("model must be provider/model");
 	const thinkingLevel = data.thinkingLevel;
 	if (thinkingLevel !== undefined && (typeof thinkingLevel !== "string" || !THINKING.has(thinkingLevel)))
-		fail("thinkingLevel must be low, medium or high");
+		fail("thinkingLevel must be off, minimal, low, medium, high, xhigh, max or auto");
 	const output = data.output;
 	if (output !== undefined && (typeof output !== "object" || output === null || Array.isArray(output)))
 		fail("output must be a JSON schema object");
-	if (parsed.body.trim() === "") fail("body is required");
 	if (findings.some((finding) => finding.level === "error")) return { findings };
 	if (Array.isArray(tools) && tools.length === 0) {
 		fail("tools is empty; omit it for full access", "warning");
@@ -162,6 +165,7 @@ export function toRole(
 	return {
 		role: {
 			name: name as string,
+			kind: kind as "chat" | "kind",
 			description: (description as string).trim(),
 			tools: tools as string[] | undefined,
 			model: model as string | undefined,
