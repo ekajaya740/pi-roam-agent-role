@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1]
+
+### Fixed
+
+- The composer footer keeps the built-in layout: the role trigger sits at the start and the location icon with the
+  context, cache and cost figures sit on one line at its end, wrapping as a whole when the composer is narrow (the
+  figures no longer stack under the icon).
+
 ## [0.7.0]
 
 ### Added

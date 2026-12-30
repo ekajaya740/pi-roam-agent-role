@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-agent-role",
-	"version": "0.7.0",
+	"version": "0.7.1",
 	"description": "omp's model roles for Pi Roam, with a role switcher",
 	"keywords": [
 		"pi-roam-plugin"
