@@ -52,7 +52,11 @@ export function installBundled(): void {
 		if (entry.endsWith(".md") && !shipped.has(entry)) rmSync(join(target, entry), { force: true });
 	}
 	for (const entry of shipped) {
-		writeFileSync(join(target, entry), readFileSync(join(source, entry)));
+		const content = readFileSync(join(source, entry));
+		const copy = join(target, entry);
+		// Only write a changed file: rewriting an unchanged one touches its mtime and wakes the folder watcher,
+		// which refreshes and would rewrite again.
+		if (!existsSync(copy) || !readFileSync(copy).equals(content)) writeFileSync(copy, content);
 	}
 }
 
@@ -272,9 +276,11 @@ These are omp's model roles: named routing slots, not personas. A role names the
 Chat roles route interactive turns, utilities and subagents; kind roles route image, search, speech, dictation and
 judgment models.
 
-Spawn a subagent at a role's route with \`role_spawn_with_fallback\`, passing the role's \`model\`, \`fallbackModel\` and
-the task. It retries once automatically when Pi refuses the primary model. Call the native subagent spawn when the role
-has no model; the subagent then inherits the caller's.
+Spawn a subagent at a role's route with \`role_spawn_with_fallback\`, passing \`role\` (its name) and the task: it
+reads the role's model, fallback model and thinking level from these files, and retries once automatically when Pi
+refuses the primary model. Ask \`role_for_task({ task })\` which role a task uses (for example "commit message",
+"subagent", "title") and whether that role's model is offered in this session. Call the native subagent spawn when the
+role has no model; the subagent then inherits the caller's.
 
 ${roles.length === 0 ? "No roles are enabled." : lines.join("\n")}
 

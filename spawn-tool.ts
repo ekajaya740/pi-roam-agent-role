@@ -1,20 +1,25 @@
-// A tool that spawns a subagent and retries once with the fallback model when the native spawn refuses the primary
-// model. It delegates to the native spawn tool through `executeTool`; it does not reimplement spawning.
+// A tool that spawns a subagent at a role's route and retries once with the fallback model when the native spawn
+// refuses the primary model. It delegates to the native spawn tool through `executeTool`; it does not reimplement
+// spawning.
 
 import type { Context } from "@earendil-works/pi-roam/v1";
-import { arr, bool, defineFacet, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-roam/v1";
-import { defineExtension, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool, HarnessPlugins } from "@earendil-works/pi-roam/v1/worker/harness";
-import { rolePlugin } from "./plugin.ts";
+import { arr, bool, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-roam/v1";
+import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
+import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import { type Catalog, readCatalog } from "./catalog.ts";
+import { choice, type ModelsLike } from "./route.ts";
+
+export { choice } from "./route.ts";
 
 /** The native subagent tool this wrapper delegates to. */
 const NATIVE_SPAWN = "pi__subagents__tools__spawn";
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
-/** The wrapper's arguments: native spawn's, with model selectors as strings and a fallback. */
+/** The wrapper's arguments: native spawn's, with model selectors as strings, a role and a fallback. */
 const Args = obj({
 	name: str({ min: 1, max: 200 }),
 	task: str({ min: 1 }),
+	role: opt(str({ min: 1, max: 100 })),
 	model: opt(str()),
 	fallbackModel: opt(str()),
 	thinking: opt(oneOf(...THINKING)),
@@ -23,48 +28,6 @@ const Args = obj({
 	wait: opt(bool()),
 	once: opt(bool()),
 });
-
-/** `provider/model` as native spawn's model choice; the thinking level defaults to medium. */
-export function choice(
-	selector: string,
-	thinking: string | undefined,
-	models: {
-		getProvider(id: string): { readonly id: string } | undefined;
-		getProviders(): readonly { readonly id: string; readonly name: string }[];
-		getModels(): readonly { readonly id: string; readonly provider: string }[];
-	},
-): {
-	provider: string;
-	model: string;
-	thinking: string;
-} {
-	const slash = selector.indexOf("/");
-	if (slash <= 0 || slash === selector.length - 1) throw new Error(`model must be provider/model: ${selector}`);
-	const named = selector.slice(0, slash);
-	const modelId = selector.slice(slash + 1);
-	// A role file or config names the provider; native spawn stores the provider thing's id. A display name is matched
-	// directly, else by the only provider offering that model id.
-	const direct = models.getProvider(named);
-	const byName = models.getProviders().find((item) => item.name === named);
-	const inferred = unambiguous(
-		models
-			.getModels()
-			.filter((item) => item.id === modelId)
-			.map((item) => item.provider),
-	);
-	const provider = direct?.id ?? byName?.id ?? inferred;
-	return {
-		provider: provider ?? named,
-		model: modelId,
-		thinking: thinking === undefined || thinking === "auto" ? "medium" : thinking,
-	};
-}
-
-/** The one id in `ids`, else undefined. */
-function unambiguous(ids: readonly string[]): string | undefined {
-	const unique = [...new Set(ids)];
-	return unique.length === 1 ? unique[0] : undefined;
-}
 
 /** Whether a failed native spawn failed because the model was refused, which is safe to retry. */
 export function refused(result: {
@@ -76,53 +39,96 @@ export function refused(result: {
 	return /not offered|isn't available|is not available|model .* unavailable/i.test(text);
 }
 
+/** A role's model, fallback and thinking level, read from the catalog for a spawn. */
+export type RoleRoute = {
+	readonly name: string;
+	readonly model?: string;
+	readonly fallbackModel?: string;
+	readonly thinkingLevel?: string;
+};
+
+/** Resolves a role name from the catalog; a missing or disabled role is the error the tool answers. */
+export function roleRoute(role: string, catalog: Catalog): { readonly route: RoleRoute } | { readonly error: string } {
+	const wanted = role.trim().toLowerCase();
+	const found = catalog.roles.find((item) => item.name === wanted);
+	if (found === undefined) return { error: `no role named ${role}` };
+	if (!found.enabled) return { error: `role ${role} is disabled on the Roles page` };
+	return {
+		route: {
+			name: found.name,
+			...(found.model === undefined ? {} : { model: found.model }),
+			...(found.fallbackModel === undefined ? {} : { fallbackModel: found.fallbackModel }),
+			...(found.thinkingLevel === undefined ? {} : { thinkingLevel: found.thinkingLevel }),
+		},
+	};
+}
+
 /** The wrapper: the primary spawn, then one retry with the fallback if the model was refused. */
-function spawnWithFallback() {
+export function spawnWithFallback() {
 	return defineTool({
 		name: "role_spawn_with_fallback",
 		description:
-			"Spawns a subagent with the native subagent tool. If Pi refuses the model as not offered, retries once with fallbackModel. Answers what native spawn answered.",
+			"Spawns a subagent with the native subagent tool. Give `role` (a role name from the roles skill, such as `smol` or `task`) to use that role's model, thinking level and fallback model, or give `model` (provider/model) and `fallbackModel` directly; `model`, `fallbackModel` and `thinking` override the role's. If Pi refuses the model as not offered, retries once with the fallback model. Answers what native spawn answered, plus `retried`, and the `role` and `model` it used.",
 		parameters: Args,
 		structuredOutputSchema: map(unknown()),
 		direct: true,
 		scope: "main",
 		execute: async (args, api: ToolExecutionApi, context: Context) => {
-			const { model, fallbackModel, thinking, ...rest } = args;
-			const native = {
+			const { role, model, fallbackModel, thinking: asked, ...rest } = args;
+			let chosen = model;
+			let fallback = fallbackModel;
+			let thinking: string | undefined = asked;
+			let roleName: string | undefined;
+			if (role !== undefined) {
+				const resolved = roleRoute(role, readCatalog());
+				if ("error" in resolved) {
+					return answered({ error: resolved.error, role, isError: true } as never);
+				}
+				roleName = resolved.route.name;
+				chosen = chosen ?? resolved.route.model;
+				fallback = fallback ?? resolved.route.fallbackModel;
+				thinking = thinking ?? resolved.route.thinkingLevel;
+			}
+			const base = {
 				...rest,
 				...(rest.tools === undefined ? {} : { tools: [...rest.tools] }),
-				...(model === undefined ? {} : { model: choice(model, thinking, api.models) }),
+			};
+			const native = {
+				...base,
+				...(chosen === undefined ? {} : { model: choice(chosen, thinking, api.models as unknown as ModelsLike) }),
 			} as unknown as never;
 			let result = await api.executeTool(NATIVE_SPAWN, native, context, { wait: true });
 			let retried = false;
-			if (refused(result) && fallbackModel !== undefined) {
+			let used = chosen;
+			if (refused(result) && fallback !== undefined) {
 				retried = true;
-				const fallback = {
-					...rest,
-					...(rest.tools === undefined ? {} : { tools: [...rest.tools] }),
-					model: choice(fallbackModel, thinking, api.models),
+				used = fallback;
+				const retry = {
+					...base,
+					model: choice(fallback, thinking, api.models as unknown as ModelsLike),
 				} as unknown as never;
-				result = await api.executeTool(NATIVE_SPAWN, fallback, context, { wait: true });
+				result = await api.executeTool(NATIVE_SPAWN, retry, context, { wait: true });
 			}
 			const value = result.structuredOutput;
 			const diagnostics = result.diagnostics
 				.map((item) => item.message ?? "")
 				.filter((message) => message !== "")
 				.join("; ");
+			const routing = {
+				...(roleName === undefined ? {} : { role: roleName }),
+				...(used === undefined ? {} : { model: used }),
+			};
 			const body =
 				typeof value === "object" && value !== null && !Array.isArray(value)
-					? { ...value, retried }
+					? { ...value, retried, ...routing }
 					: {
 							...(value === undefined ? {} : { value }),
 							...(diagnostics === "" ? {} : { error: diagnostics }),
 							...(result.isError ? { isError: true as const } : {}),
 							retried,
+							...routing,
 						};
 			return answered(body as never);
 		},
 	});
 }
-
-export default defineFacet((_host, self) => {
-	self.contribute(HarnessPlugins, [defineExtension({ name: rolePlugin.id("spawn"), tools: [spawnWithFallback()] })]);
-});

@@ -1,14 +1,24 @@
 // omp's role hub in the composer: the model/thinking switchers become one Role trigger that opens the Roles view.
 // Picking a role writes its model choice to the conversation through the session agent's Configure.
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { useAction } from "@earendil-works/pi-roam/v1/web";
+import { type Command, SmartToyIcon, useAction, useCommand } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ComposerButtonProps, ComposerFooterViewProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { CATALOG_PATH } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { rolePlugin } from "./plugin.ts";
 import styles from "./role-picker.module.css";
+
+/** Model…: opens the Models hub, as omp's `/model` does; the command menu finds it by `/model` and "change role". */
+export const ModelCommand: Command = {
+	id: rolePlugin.id("model"),
+	title: messages.message("modelCommand"),
+	searchTerms: [messages.message("modelSearch"), messages.message("roleSearch")],
+	icon: SmartToyIcon,
+};
 
 type Role = {
 	readonly name: string;
@@ -208,6 +218,17 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	// Several roles share a model and level; remember the one picked so Vision does not snap back to smol.
 	const selected = same(roles.find((role) => role.name === picked)) ? (picked ?? "") : roleOf(roles, current, rows);
 	const shownRole = all.find((role) => role.name === (detail ?? selected)) ?? all[0];
+
+	// Model…: the command menu's way to open this hub, where the composer may change the model.
+	const canPick = session !== undefined && conversation !== undefined && configure !== undefined;
+	useCommand(
+		ModelCommand,
+		canPick
+			? () => {
+					setOpen(true);
+				}
+			: undefined,
+	);
 
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
 

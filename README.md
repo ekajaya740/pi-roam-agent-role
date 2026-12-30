@@ -75,6 +75,28 @@ offered model with its id and context window, the detail column shows its facts 
 **Use model** writes that model directly to the conversation (keeping the current thinking level on the same model,
 otherwise `medium` for a reasoning model and `off` for one that does not reason). Role chips jump back to that role.
 
+The command menu's **Model…** command (Cmd+K, found by `/model` and "change role") opens the same hub from the composer,
+as omp's `/model` does. It is offered where the composer may change the model.
+
+## Which role a task uses
+
+The `role_for_task` tool answers which role a task uses and whether that role's routing works here:
+
+- `role_for_task({ task: "commit message" })` resolves the phrase against the role files' names, annotations and
+  descriptions (name first, then annotation, then description phrase, then words, endings ignored). It answers the role,
+  how it matched, its model, thinking level and fallback model, and whether this session's providers offer that model
+  (`available`: `true`, `false` with a note, or `"unchecked"` for a kind Pi has no model type for). A tie answers its
+  `candidates` instead of guessing; an unknown task answers the roles to choose from.
+- It also answers `current`: the calling conversation's model and thinking level and every enabled role they match, so
+  you can check which role is in effect.
+- Omit `task` to list every role's route.
+
+The Roles page has the same lookup in a box above the tabs: type a task and it names the role, its model and its
+thinking level.
+
+`role_spawn_with_fallback` takes a `role` name beside `model`: it reads the role's model, fallback model and thinking
+level from the catalog, refuses a disabled role, and answers the `role` and `model` it used beside `retried`.
+
 ## Fallback models
 
 `roles.json` mirrors omp's retry configuration:

@@ -2,18 +2,20 @@
 // toggles a role's disabled state.
 import { Button, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { AddIcon, appView, Components, componentOf, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, appView, Components, command, componentOf, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
-import { RoleFooter, RolePicker } from "./composer.tsx";
+import { ModelCommand, RoleFooter, RolePicker } from "./composer.tsx";
 import { CATALOG_PATH, RoleApp, TOGGLE_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { resolveTask } from "./tasks.ts";
 import styles from "./web.module.css";
 
 type CatalogRole = {
 	readonly name: string;
 	readonly kind: "chat" | "kind";
 	readonly description: string;
+	readonly annotation?: string;
 	readonly tools?: readonly string[];
 	readonly model?: string;
 	readonly fallbackModel?: string;
@@ -40,6 +42,8 @@ export default defineFacet((_host, self) => {
 	// omp's model hub replaces the composer's model/thinking switchers with one role switcher.
 	self.contribute(Components, [componentOf(ComposerFooterView, RoleFooter, { replaces: true })]);
 	composerPart(self, { slot: "footer", part: "ekajaya.role", component: RolePicker });
+	// Model…: the command menu's way to the hub, as omp's `/model`.
+	command(self, ModelCommand);
 });
 
 function RolesApp() {
@@ -47,6 +51,7 @@ function RolesApp() {
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
 	const [error, setError] = useState<string | undefined>();
 	const [tab, setTab] = useState<Tab>("all");
+	const [task, setTask] = useState("");
 
 	useEffect(() => {
 		let live = true;
@@ -103,9 +108,32 @@ function RolesApp() {
 			{`${label} ${count}`}
 		</Button>
 	);
+	const resolved = task.trim() === "" ? undefined : resolveTask(catalog.roles, task);
 
 	return (
 		<div className={styles.app}>
+			<div className={styles.task}>
+				<input
+					className={styles.taskInput}
+					aria-label={t("taskPlaceholder")}
+					placeholder={t("taskPlaceholder")}
+					value={task}
+					onChange={(event) => setTask(event.currentTarget.value)}
+				/>
+				{resolved?.kind === "role" ? (
+					<span className={styles.taskResult} data-task-result={resolved.candidate.role.name}>
+						{`${t("taskFor")}: ${resolved.candidate.role.name} — ${resolved.candidate.role.model ?? t("auto")} · ${resolved.candidate.role.thinkingLevel ?? "—"}`}
+					</span>
+				) : resolved?.kind === "ambiguous" ? (
+					<span className={styles.taskResult} data-task-result="ambiguous">
+						{`${t("taskAmbiguous")}: ${resolved.candidates.map((candidate) => candidate.role.name).join(", ")}`}
+					</span>
+				) : resolved?.kind === "none" ? (
+					<span className={styles.taskResult} data-task-result="none">
+						{t("taskNone")}
+					</span>
+				) : null}
+			</div>
 			<div className={styles.tabs} data-roles-tabs>
 				{tabButton("all", t("all"), catalog.roles.length)}
 				{tabButton("chat", t("chat"), chat.length)}

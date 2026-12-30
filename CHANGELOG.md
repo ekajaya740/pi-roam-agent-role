@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0]
+
+### Added
+
+- `role_for_task`, a tool that answers which role a task uses (by name, annotation or description), its model,
+  thinking level and fallback model, whether this session's providers offer that model, and which roles the calling
+  conversation's current model and thinking level match. Omitting `task` lists every role's route.
+- The Roles page has a task box: type a task and it names the role, model and thinking level.
+- The command menu's **Model…** command (Cmd+K, found by `/model` and "change role") opens the Models hub from the
+  composer, as omp's `/model` does.
+- `role_spawn_with_fallback` takes `role` (a role name) and reads its model, fallback model and thinking level from the
+  catalog; its answer names the `role` and `model` it used.
+
+### Fixed
+
+- `installBundled()` no longer rewrites unchanged bundled role files, which woke the roles watcher and refreshed in a
+  loop.
+
 ## [0.5.0]
 
 ### Added
