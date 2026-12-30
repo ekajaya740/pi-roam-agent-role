@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.4]
+
+### Changed
+
+- On a phone the composer's model chip shows the role in use (e.g. `Smol off ▾`) when the current model and thinking
+  level match a role, so it is clear which role is active after the hub closes; opening the hub again marks that role
+  with a check, and a model in All models that is in use is marked too.
+
 ## [0.7.3]
 
 ### Changed

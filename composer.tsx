@@ -579,10 +579,11 @@ export function RolePicker({ where }: ComposerButtonProps) {
 											</div>
 											{group.roles.map((role) => {
 												const usable = role.enabled && choice(role, rows) !== undefined;
+												const active = narrow ? role.name === selected : role.name === shownRole?.name;
 												return (
 													<button
 														className={`${styles.row} ${role.enabled ? "" : styles.off}`}
-														data-active={!narrow && role.name === shownRole?.name}
+														data-active={active}
 														key={role.name}
 														onClick={() => {
 															// A phone picks at a tap: there is no room for a detail pane and a second press.
@@ -592,6 +593,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 														type="button"
 													>
 														<span className={styles.name}>
+															{narrow && active ? <span className={styles.check}>✓</span> : null}
 															<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
 															{role.cycle === undefined ? null : (
 																<span className={styles.chip}>cycle {role.cycle}</span>
@@ -635,10 +637,16 @@ export function RolePicker({ where }: ComposerButtonProps) {
 											</div>
 											{group.models.map((model) => {
 												const modelId = modelKey(group.row, model);
+												const active = narrow
+													? current !== null &&
+														current !== undefined &&
+														current.provider === group.row.provider &&
+														current.model === model.model
+													: modelId === shownModelKey;
 												return (
 													<button
 														className={styles.row}
-														data-active={!narrow && modelId === shownModelKey}
+														data-active={active}
 														key={modelId}
 														onClick={() => {
 															if (!narrow) setModelPicked(modelId);
@@ -749,7 +757,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	return (
 		<>
 			<button className={styles.trigger} onClick={() => setOpen(true)} ref={trigger} type="button">
-				{currentModel?.name ?? current?.model ?? "Choose model"}
+				{narrow && selected !== ""
+					? selected.charAt(0).toUpperCase() + selected.slice(1)
+					: (currentModel?.name ?? current?.model ?? "Choose model")}
 				{current?.thinking === undefined ? null : <span className={styles.level}>{current.thinking}</span>}
 				<span className={styles.chevron}>▾</span>
 			</button>

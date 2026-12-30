@@ -65,6 +65,9 @@
 .desc {
 	display: none;
 }
+.check {
+	color: CanvasText;
+}
 .hint,
 .count,
 .muted,
@@ -404,5 +407,8 @@
 	.detail,
 	.foot {
 		display: none;
+	}
+	.row[data-active="true"] {
+		background: color-mix(in srgb, Highlight 18%, transparent);
 	}
 }
