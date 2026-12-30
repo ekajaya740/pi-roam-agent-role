@@ -210,7 +210,7 @@
 }
 
 /* A phone: the columns narrow, the model column gives way to the thinking chip and uses. */
-@media (max-width: 720px) {
+@media (width < 48rem) {
 	.app {
 		padding: 16px 12px 32px;
 	}
