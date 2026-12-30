@@ -1,6 +1,6 @@
 // The server: the files are the source of truth, so the plugin installs the bundled roles, refreshes the catalog
 // artifact and the skill whenever a role or the disabled list changes, and serves the page's read and toggle routes.
-import { watch } from "node:fs";
+import { type FSWatcher, watch } from "node:fs";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 import { disabledNames, installBundled, paths, readCatalog, refresh, writeDisabled } from "./catalog.ts";
@@ -13,9 +13,14 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export default defineFacet((host) => {
 	installBundled();
 	refresh();
-	watchRoles();
 
 	contribute(host, rolePlugin.id("routes"), (self) => {
+		// The watchers are this object's native: a reload closes them with it. A watcher left open would keep the old
+		// code refreshing after the plugin was replaced.
+		self.open(
+			async () => watchRoles(),
+			(watchers) => watchers.close(),
+		);
 		self.contribute(Http, {
 			routes: {
 				[`GET ${CATALOG_PATH}`]: {
@@ -53,8 +58,8 @@ export default defineFacet((host) => {
 	});
 });
 
-/** Refreshes on any change under the roles folder or the settings file, coalesced. */
-function watchRoles(): void {
+/** Refreshes on any change under the roles folder or the settings file, coalesced; its watchers close together. */
+function watchRoles(): { readonly close: () => void } {
 	let timer: NodeJS.Timeout | undefined;
 	const schedule = () => {
 		if (timer !== undefined) clearTimeout(timer);
@@ -68,14 +73,21 @@ function watchRoles(): void {
 		}, 150);
 		timer.unref();
 	};
+	const watchers: FSWatcher[] = [];
 	try {
-		watch(paths.root, { recursive: true }, schedule);
+		watchers.push(watch(paths.root, { recursive: true }, schedule));
 	} catch {
 		// A folder that does not exist yet is created by installBundled; watching it is best effort.
 	}
 	try {
-		watch(paths.settings, schedule);
+		watchers.push(watch(paths.settings, schedule));
 	} catch {
 		// No settings file yet: the page creates it on the first toggle.
 	}
+	return {
+		close: () => {
+			if (timer !== undefined) clearTimeout(timer);
+			for (const watcher of watchers) watcher.close();
+		},
+	};
 }
