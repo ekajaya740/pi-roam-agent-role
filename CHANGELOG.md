@@ -7,6 +7,7 @@
 - The Role trigger opens omp's Roles view as a modal instead of a select: All/Chat/Kinds tabs, role annotations and cycle chips, model/thinking columns, and a detail column with model facts.
 - Role rows show `auto →` routes for auto-selected roles.
 - `annotation`, `auto` and `cycle` are role fields; booleans and integers parse from frontmatter.
+- `default` carries its `cycle 1` badge, matching omp.
 
 ## [0.4.0]
 
