@@ -32,9 +32,26 @@
 .groupHead,
 .row {
 	display: grid;
-	grid-template-columns: minmax(120px, 1fr) minmax(220px, 1.4fr) 90px;
+	grid-template-columns: minmax(120px, 1fr) minmax(220px, 1.4fr) 90px 70px;
 	gap: 12px;
 	align-items: center;
+}
+.usageHead,
+.usageRow {
+	display: grid;
+	grid-template-columns: minmax(120px, 1fr) 80px minmax(160px, 1fr) minmax(140px, 1fr);
+	gap: 12px;
+	align-items: center;
+}
+.usageHead {
+	padding: 10px 4px 4px;
+	color: var(--muted);
+	font-size: 0.85em;
+	border-bottom: 1px solid var(--border);
+}
+.usageRow {
+	padding: 7px 4px;
+	border-bottom: 1px solid var(--border);
 }
 .groupHead {
 	padding: 10px 4px 4px;

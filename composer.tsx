@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CATALOG_PATH } from "./contract.ts";
+import { CATALOG_PATH, STATS_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
 import { rolePlugin } from "./plugin.ts";
@@ -69,6 +69,17 @@ function ModelSource({ query, where, report }: TextSourceProps) {
 		report({ query, items, done: known });
 	}, [query, report, opens, known, hint]);
 	return null;
+}
+
+/** Records one use for the Roles page's statistics; best effort and never awaited. */
+function recordUse(use: { readonly role?: string; readonly model?: string; readonly via: string }): void {
+	void fetch(STATS_PATH, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(use),
+	}).catch(() => {
+		// Statistics are best effort: a failed write never stops a pick.
+	});
 }
 
 type Role = {
@@ -320,6 +331,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			// The pick still applies; only its memory is lost.
 		}
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
+		recordUse({ role: role.name, via: "picker" });
 		setOpen(false);
 	};
 
@@ -341,6 +353,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				ctx,
 			),
 		);
+		recordUse({ model: `${row.provider}/${model.model}`, via: "model" });
 		setOpen(false);
 	};
 

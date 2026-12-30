@@ -6,8 +6,9 @@ import { AddIcon, appView, Components, command, componentOf, useMessages } from 
 import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { ModelCommand, modelCompletion, RoleFooter, RolePicker } from "./composer.tsx";
-import { CATALOG_PATH, RoleApp, TOGGLE_PATH } from "./contract.ts";
+import { CATALOG_PATH, RoleApp, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { RoleUsage, UsageSummary } from "./stats.ts";
 import { resolveTask } from "./tasks.ts";
 import styles from "./web.module.css";
 
@@ -29,7 +30,23 @@ type Finding = { readonly file: string; readonly level: "error" | "warning"; rea
 
 type Catalog = { readonly roles: readonly CatalogRole[]; readonly findings: readonly Finding[] };
 
-type Tab = "all" | "chat" | "kind";
+type Tab = "all" | "chat" | "kind" | "usage";
+
+async function fetchStats(): Promise<UsageSummary> {
+	const response = await fetch(STATS_PATH, { cache: "no-store" });
+	if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+	return (await response.json()) as UsageSummary;
+}
+
+async function postStats(body: unknown): Promise<UsageSummary> {
+	const response = await fetch(STATS_PATH, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+	return (await response.json()) as UsageSummary;
+}
 
 export default defineFacet((_host, self) => {
 	appView(self, {
@@ -54,6 +71,14 @@ function RolesApp() {
 	const [error, setError] = useState<string | undefined>();
 	const [tab, setTab] = useState<Tab>("all");
 	const [task, setTask] = useState("");
+	const [stats, setStats] = useState<UsageSummary | undefined>();
+
+	const loadStats = () => {
+		void fetchStats().then(setStats, (reason) => setError(String(reason)));
+	};
+	const clearStats = () => {
+		void postStats({ clear: true }).then(setStats, (reason) => setError(String(reason)));
+	};
 
 	useEffect(() => {
 		let live = true;
@@ -70,6 +95,14 @@ function RolesApp() {
 				if (live) setError(String(reason));
 			}
 		})();
+		void fetchStats().then(
+			(next) => {
+				if (live) setStats(next);
+			},
+			(reason) => {
+				if (live) setError(String(reason));
+			},
+		);
 		return () => {
 			live = false;
 		};
@@ -106,10 +139,20 @@ function RolesApp() {
 						{ id: "kind" as const, label: t("kinds"), roles: kinds },
 					];
 	const tabButton = (id: Tab, label: string, count: number) => (
-		<Button key={id} data-active={tab === id} pending={false} onClick={() => setTab(id)}>
+		<Button
+			key={id}
+			data-active={tab === id}
+			pending={false}
+			onClick={() => {
+				setTab(id);
+				if (id === "usage") loadStats();
+			}}
+		>
 			{`${label} ${count}`}
 		</Button>
 	);
+	const usesOf = (name: string): number => stats?.roles.find((row) => row.role === name)?.uses ?? 0;
+	const usage: readonly RoleUsage[] = (stats?.roles ?? []).filter((row) => row.uses > 0);
 	const resolved = task.trim() === "" ? undefined : resolveTask(catalog.roles, task);
 
 	return (
@@ -140,35 +183,69 @@ function RolesApp() {
 				{tabButton("all", t("all"), catalog.roles.length)}
 				{tabButton("chat", t("chat"), chat.length)}
 				{tabButton("kind", t("kinds"), kinds.length)}
+				{tabButton("usage", t("usage"), stats?.total ?? 0)}
 			</div>
-			{groups.map((group) => (
-				<div key={group.id}>
-					<div className={styles.groupHead}>
-						<span>{`${group.id === "chat" ? "Chat roles" : "Kind roles"} ${group.roles.length}`}</span>
-						<span>{t("model")}</span>
-						<span>{t("thinking")}</span>
+			{tab === "usage" ? (
+				<div data-usage-table>
+					<div className={styles.usageHead}>
+						<span>{t("role")}</span>
+						<span>{t("uses")}</span>
+						<span>{t("lastUsed")}</span>
+						<span>{t("via")}</span>
 					</div>
-					{group.roles.length === 0 && <Text data-roles-empty>{t("noRoles")}</Text>}
-					{group.roles.map((role) => (
-						<div
-							className={`${styles.row} ${role.enabled ? "" : styles.off}`}
-							data-role={role.name}
-							key={role.name}
-						>
-							<button
-								className={styles.name}
-								onClick={() => void toggle(role)}
-								title={role.description}
-								type="button"
-							>
-								{role.name}
-							</button>
-							<span className={styles.model}>{role.model ?? t("auto")}</span>
-							<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+					{usage.length === 0 ? <Text data-usage-empty>{t("usageEmpty")}</Text> : null}
+					{usage.map((row) => (
+						<div className={styles.usageRow} data-usage={row.role} key={row.role}>
+							<span className={styles.name}>{row.role}</span>
+							<span className={styles.model}>{row.uses}</span>
+							<span className={styles.thinking}>
+								{row.lastUsedAt === null ? "—" : new Date(row.lastUsedAt).toLocaleString()}
+							</span>
+							<span className={styles.thinking}>
+								{Object.entries(row.byVia)
+									.map(([via, count]) => `${via} ${count}`)
+									.join(" · ")}
+							</span>
 						</div>
 					))}
+					{stats !== undefined && stats.total > 0 ? (
+						<Button pending={false} onClick={clearStats}>
+							{t("clearUsage")}
+						</Button>
+					) : null}
 				</div>
-			))}
+			) : (
+				groups.map((group) => (
+					<div key={group.id}>
+						<div className={styles.groupHead}>
+							<span>{`${group.id === "chat" ? "Chat roles" : "Kind roles"} ${group.roles.length}`}</span>
+							<span>{t("model")}</span>
+							<span>{t("thinking")}</span>
+							<span>{t("uses")}</span>
+						</div>
+						{group.roles.length === 0 && <Text data-roles-empty>{t("noRoles")}</Text>}
+						{group.roles.map((role) => (
+							<div
+								className={`${styles.row} ${role.enabled ? "" : styles.off}`}
+								data-role={role.name}
+								key={role.name}
+							>
+								<button
+									className={styles.name}
+									onClick={() => void toggle(role)}
+									title={role.description}
+									type="button"
+								>
+									{role.name}
+								</button>
+								<span className={styles.model}>{role.model ?? t("auto")}</span>
+								<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+								<span className={styles.thinking}>{usesOf(role.name)}</span>
+							</div>
+						))}
+					</div>
+				))
+			)}
 			{catalog.findings.length > 0 && <Text>{t("findings")}</Text>}
 			{catalog.findings.map((finding) => (
 				<Text key={`${finding.file}:${finding.message}`}>

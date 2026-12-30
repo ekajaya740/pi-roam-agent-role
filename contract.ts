@@ -8,3 +8,6 @@ export const RoleApp = rolePlugin.app("app");
 /** Where the page reads the resolved catalog and writes the disabled list. */
 export const CATALOG_PATH = rolePlugin.route("catalog");
 export const TOGGLE_PATH = rolePlugin.route("toggle");
+
+/** Where the page reads the role usage statistics and records one use. */
+export const STATS_PATH = rolePlugin.route("stats");

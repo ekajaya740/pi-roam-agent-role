@@ -10,6 +10,7 @@ const dirs = {
 	PI_ROAM_ROLES_DIR: join(root, "roles"),
 	PI_ROAM_ROLES_SETTINGS: join(root, "roles.json"),
 	PI_ROAM_ROLES_CATALOG: join(root, "roles.catalog.json"),
+	PI_ROAM_ROLES_USAGE: join(root, "roles.usage.jsonl"),
 	PI_ROAM_ROLES_SKILL: join(root, "skills", "pi-roam-roles", "roles", "SKILL.md"),
 	PI_ROAM_ROLES_BUNDLED: join(import.meta.dirname, "..", "roles"),
 };
@@ -200,4 +201,20 @@ test("installing the bundled roles does not rewrite an unchanged file", () => {
 	const before = statSync(copy).mtimeMs;
 	catalogModule.installBundled();
 	assert.equal(statSync(copy).mtimeMs, before);
+});
+
+test("a recorded use is appended and summarized per role; clearing empties it", () => {
+	catalogModule.clearUsage();
+	catalogModule.recordUsage({ role: "smol", via: "picker" });
+	catalogModule.recordUsage({ role: "smol", via: "spawn" });
+	catalogModule.recordUsage({ role: null, model: "acme/deepseek-v4", via: "model" });
+	const summary = catalogModule.usageSummary();
+	assert.equal(summary.total, 3);
+	const smol = summary.roles.find((row) => row.role === "smol");
+	assert.equal(smol?.uses, 2);
+	assert.deepEqual(smol?.byVia, { picker: 1, spawn: 1 });
+	assert.equal(summary.roles.find((row) => row.role === "acme/deepseek-v4")?.uses, 1);
+	assert.equal(summary.roles.find((row) => row.role === "plan")?.uses, 0);
+	catalogModule.clearUsage();
+	assert.equal(catalogModule.usageSummary().total, 0);
 });

@@ -3,8 +3,18 @@
 import { type FSWatcher, watch } from "node:fs";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
-import { disabledNames, installBundled, paths, readCatalog, refresh, writeDisabled } from "./catalog.ts";
-import { CATALOG_PATH, TOGGLE_PATH } from "./contract.ts";
+import {
+	clearUsage,
+	disabledNames,
+	installBundled,
+	paths,
+	readCatalog,
+	recordUsage,
+	refresh,
+	usageSummary,
+	writeDisabled,
+} from "./catalog.ts";
+import { CATALOG_PATH, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { rolePlugin } from "./plugin.ts";
 
 /** The catalog as the route sends it: JSON, not the readonly shape the file model keeps. */
@@ -30,19 +40,10 @@ export default defineFacet((host) => {
 				[`POST ${TOGGLE_PATH}`]: {
 					public: true,
 					handler: async (request) => {
-						// A public route must not let another site flip roles through loopback: a cross-origin post or a
-						// form-encoded one is refused; the app sends same-origin JSON.
-						const origin = request.headers.get("origin");
-						if (origin !== null && origin !== request.origin)
-							return { kind: "error", status: 403, message: "cross-origin request refused" };
-						const type = request.headers.get("content-type")?.toLowerCase() ?? "";
-						if (!type.startsWith("application/json"))
-							return { kind: "error", status: 415, message: "content-type must be application/json" };
-						const body = await request.json();
-						if (typeof body !== "object" || body === null || Array.isArray(body))
-							return { kind: "error", status: 400, message: "body must be an object" };
-						const name = (body as Record<string, unknown>).name;
-						const disabled = (body as Record<string, unknown>).disabled;
+						const body = await sameOriginJson(request);
+						if ("kind" in body) return body;
+						const name = body.value.name;
+						const disabled = body.value.disabled;
 						if (typeof name !== "string" || typeof disabled !== "boolean")
 							return { kind: "error", status: 400, message: "name and disabled are required" };
 						const names = new Set(disabledNames());
@@ -53,10 +54,53 @@ export default defineFacet((host) => {
 						return { kind: "json", value: readCatalog() as unknown as Json };
 					},
 				},
+				[`GET ${STATS_PATH}`]: {
+					public: true,
+					handler: async () => ({ kind: "json", value: usageSummary() as unknown as Json }),
+				},
+				[`POST ${STATS_PATH}`]: {
+					public: true,
+					handler: async (request) => {
+						const body = await sameOriginJson(request);
+						if ("kind" in body) return body;
+						if (body.value.clear === true) {
+							clearUsage();
+							return { kind: "json", value: usageSummary() as unknown as Json };
+						}
+						const role = typeof body.value.role === "string" ? body.value.role : null;
+						const model = typeof body.value.model === "string" ? body.value.model : undefined;
+						const via = typeof body.value.via === "string" ? body.value.via : "picker";
+						if (role === null && model === undefined)
+							return { kind: "error", status: 400, message: "role or model is required" };
+						recordUsage({ role, via, ...(model === undefined ? {} : { model }) });
+						return { kind: "json", value: usageSummary() as unknown as Json };
+					},
+				},
 			},
 		});
 	});
 });
+
+/**
+ * A public route must not let another site write through loopback: a cross-origin post or a form-encoded one is refused;
+ * the app sends same-origin JSON. Answers the body's object, or the error response to return.
+ */
+async function sameOriginJson(request: {
+	readonly headers: Headers;
+	readonly origin: string;
+	json(): Promise<unknown>;
+}): Promise<{ kind: "error"; status: number; message: string } | { value: Record<string, unknown> }> {
+	const origin = request.headers.get("origin");
+	if (origin !== null && origin !== request.origin)
+		return { kind: "error", status: 403, message: "cross-origin request refused" };
+	const type = request.headers.get("content-type")?.toLowerCase() ?? "";
+	if (!type.startsWith("application/json"))
+		return { kind: "error", status: 415, message: "content-type must be application/json" };
+	const body = await request.json();
+	if (typeof body !== "object" || body === null || Array.isArray(body))
+		return { kind: "error", status: 400, message: "body must be an object" };
+	return { value: body as Record<string, unknown> };
+}
 
 /** Refreshes on any change under the roles folder or the settings file, coalesced; its watchers close together. */
 function watchRoles(): { readonly close: () => void } {

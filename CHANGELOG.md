@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0]
+
+### Added
+
+- Usage statistics: the composer's Models hub pick, a direct model pick and `role_spawn_with_fallback` with a `role`
+  record each use in `~/.config/pi/roles.usage.jsonl`. The Roles page's **Usage** tab lists used roles busiest first
+  with uses, last use and how; every role row shows its use count; Clear statistics empties the file.
+
 ## [0.6.0]
 
 ### Added

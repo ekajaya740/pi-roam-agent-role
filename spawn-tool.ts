@@ -6,7 +6,7 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import { arr, bool, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-roam/v1";
 import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type Catalog, readCatalog } from "./catalog.ts";
+import { type Catalog, readCatalog, recordUsage } from "./catalog.ts";
 import { choice, type ModelsLike } from "./route.ts";
 
 export { choice } from "./route.ts";
@@ -108,6 +108,13 @@ export function spawnWithFallback() {
 					model: choice(fallback, thinking, api.models as unknown as ModelsLike),
 				} as unknown as never;
 				result = await api.executeTool(NATIVE_SPAWN, retry, context, { wait: true });
+			}
+			if (roleName !== undefined) {
+				try {
+					recordUsage({ role: roleName, via: "spawn" });
+				} catch {
+					// Statistics are best effort: a failed write never fails a spawn.
+				}
 			}
 			const value = result.structuredOutput;
 			const diagnostics = result.diagnostics
