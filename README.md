@@ -73,19 +73,22 @@ there.
 ## Composer hub
 
 For a session, the plugin replaces the built-in model and thinking pickers with one **model chip** naming the model
-in use; pressing it opens the **Models** popover (a bottom sheet on a phone). It has two views:
+in use; pressing it opens the **Models** hub: the three-pane dialog omp shows — Roles, All models and each provider in
+the sidebar, the list in the middle (All / Chat / Kinds tabs for roles; models with their context sizes), and the
+facts of the selected item on the right.
 
-- **Models** (default): a search field, the thinking levels of the current model (a press sets the level at once),
-  and the offered models grouped by provider (the current provider and model first, the current one checked). A
-  press picks the model for the conversation and closes the popover; each model lists the roles that route to it.
-- **Roles**: the catalog read-only, chat and kind roles with model and thinking level; a row expands in place to
-  show its description and the model's context, price and reasoning. Roles are not applied to a conversation here:
-  they are used on demand by the tools (a subagent spawned at a role).
+- **Roles**: a press on a chat role makes it the conversation's role and writes its model and thinking level to the
+  conversation. A kind role is read-only there: it is used on demand by its tools. The acting role is checked;
+  hovering or focusing a row previews its facts in the detail pane.
+- **All models** and each provider: a press picks that model, and the conversation's role becomes the one routing to
+  that model and thinking level (when one matches), so a direct model change updates the role too. Hovering or
+  focusing a row previews the model's facts.
 
-The popover opens above the chip, closes on Escape, a click outside or the ×, moves focus to the search field (arrow
-keys move through the rows, Tab stays inside) and returns focus to the chip. Its **Role stats…** link opens the Role
-stats page. **`/model`** typed in the composer opens it too, and the command menu's **Model…** command (Cmd+K, found
-by `/model` and "change role"; default key **Alt+M**) does the same from anywhere in the composer.
+The role a conversation runs at is remembered per conversation; the detail pane names it and the chip shows it on a
+phone. The dialog closes on Escape, Close, the phone × or a click outside; focus moves to the search field and returns
+to the chip, arrow keys move through the rows and Tab stays inside. **`/model`** typed in the composer opens the hub
+too, and the command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key **Alt+M**)
+does the same from anywhere in the composer.
 
 ## How roles are used
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.1]
+
+### Changed
+
+- The composer's Models hub is the three-pane dialog again (sidebar Roles / All models / providers, All/Chat/Kinds tabs,
+  detail column) instead of the 0.10 popover; only its UI and UX changed: theme tokens, focus rings, hover only on
+  hover-capable devices, press feedback, an open animation honouring reduced motion, wrapped model ids, tabular
+  numbers, and dialog semantics (focus moves to the search field and returns to the chip, Tab stays inside, arrow keys
+  move through the rows, Escape, Close, the phone × and a click outside close it). The phone keeps its full-screen hub.
+- Clicking a role in the Roles view applies it: it becomes the conversation's role and writes its model and thinking
+  level (kind roles stay read-only, used on demand by their tools); hovering or focusing a row previews its facts.
+  Clicking a model picks it and changes the conversation's role to the one routing to that model and thinking level
+  (remembered per conversation). The Role stats… button is gone from the hub's footer.
+- The "Cleared roles fall back to auto-selection" hint and "Source: configured" fact are gone; the search placeholder
+  follows the view.
+
 ## [0.11.0]
 
 ### Added
