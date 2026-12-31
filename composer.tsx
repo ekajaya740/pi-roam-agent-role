@@ -445,6 +445,17 @@ export function RolePicker({ where }: ComposerButtonProps) {
 
 	const chat = all.filter((role) => role.kind === "chat");
 	const kinds = all.filter((role) => role.kind === "kind");
+	// Every role's place in the cycle order: the role files' own `cycle` numbers first (default 1, smol 2), then the
+	// rest in catalog order (chat roles, then kind roles), numbered on from there — so every role shows a cycle.
+	const cycleOf = new Map<string, number>();
+	[...all]
+		.sort((left, right) => {
+			const a = left.cycle ?? Number.POSITIVE_INFINITY;
+			const b = right.cycle ?? Number.POSITIVE_INFINITY;
+			if (a !== b) return a - b;
+			return all.indexOf(left) - all.indexOf(right);
+		})
+		.forEach((role, index) => cycleOf.set(role.name, role.cycle ?? index + 1));
 	const matches = (role: Role) =>
 		search.trim() === "" ||
 		`${role.name} ${role.description} ${role.annotation ?? ""}`.toLowerCase().includes(search.toLowerCase());
@@ -660,9 +671,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 																		</span>
 																	) : null}
 																	<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
-																	{role.cycle === undefined ? null : (
-																		<span className={styles.chip}>cycle {role.cycle}</span>
-																	)}
+																	<span className={styles.chip}>
+																		{"cycle " + String(cycleOf.get(role.name) ?? role.cycle ?? "—")}
+																	</span>
 																	{role.annotation === undefined ? null : (
 																		<span className={styles.annotation}>{role.annotation}</span>
 																	)}
@@ -748,6 +759,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 										<>
 											<RoleDetail
 												active={shownRole.name === selected}
+												cycle={cycleOf.get(shownRole.name) ?? shownRole.cycle}
 												key={shownRole.name}
 												models={rows}
 												onSaved={setCatalog}
@@ -869,11 +881,14 @@ function RoleDetail({
 	role,
 	models,
 	active,
+	cycle,
 	onSaved,
 }: {
 	readonly role: Role;
 	readonly models: Rows | undefined;
 	readonly active: boolean;
+	/** The role's place in the cycle order (its own `cycle`, else where it falls after those that have one). */
+	readonly cycle: number | undefined;
 	readonly onSaved: (catalog: Catalog) => void;
 }) {
 	const [choice, setChoice] = useState<ModelChoice | null>(() => choiceOfRole(role, models));
@@ -940,7 +955,7 @@ function RoleDetail({
 			<div className={styles.roleMeta}>
 				{role.annotation === undefined ? null : <span>{role.annotation}</span>}
 				<span>{role.kind === "chat" ? "Chat role" : "Kind role"}</span>
-				{role.cycle === undefined ? null : <span>{`cycle ${role.cycle}`}</span>}
+				{cycle === undefined ? null : <span>{"cycle " + cycle}</span>}
 			</div>
 			{role.thinkingLevel === undefined ||
 			role.thinkingLevel === "auto" ||

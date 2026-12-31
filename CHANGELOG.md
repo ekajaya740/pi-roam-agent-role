@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.2]
+
+### Changed
+
+- Every role in the Models hub's Roles list shows its cycle number, not only the roles whose files carry a `cycle`
+  field: the roles with one keep their number (`default` 1, `smol` 2) and the rest follow in catalog order (chat roles,
+  then kind roles), numbered on from there. The detail column shows the same number.
+
 ## [0.13.1]
 
 ### Fixed
