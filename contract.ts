@@ -9,5 +9,8 @@ export const RoleApp = rolePlugin.app("app");
 export const CATALOG_PATH = rolePlugin.route("catalog");
 export const TOGGLE_PATH = rolePlugin.route("toggle");
 
+/** Where the page picks the model (and thinking level) a role routes to: `POST { name, model, thinkingLevel? }`. */
+export const MODEL_PATH = rolePlugin.route("model");
+
 /** Where the page reads the role usage statistics and records one use. */
 export const STATS_PATH = rolePlugin.route("stats");

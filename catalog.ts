@@ -380,3 +380,55 @@ export function modifiedAt(path: string): number {
 		return 0;
 	}
 }
+/** A role's name as its file names it: a kebab-case slug. */
+const ROLE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/**
+ * Sets (or clears, with null) fields of role `name`'s frontmatter in the user layer, `roles/<name>.md`. A role only
+ * the bundled layer has is copied there first — a user role overrides a bundled role of the same name — and the
+ * frontmatter is edited in place, so the rest of the file (comments, other fields, the body) stays as written.
+ */
+export function writeRoleModel(
+	name: string,
+	model: string | null,
+	thinkingLevel?: string | null,
+): { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: string } {
+	if (!ROLE_NAME.test(name)) return { ok: false, error: "name must be a kebab-case slug" };
+	const userPath = join(paths.root, `${name}.md`);
+	const bundledPath = join(paths.root, "bundled", `${name}.md`);
+	const source = existsSync(userPath) ? userPath : existsSync(bundledPath) ? bundledPath : undefined;
+	if (source === undefined) return { ok: false, error: `no role named ${name}` };
+	const fields: [string, string | null][] = [["model", model]];
+	if (thinkingLevel !== undefined) fields.push(["thinkingLevel", thinkingLevel]);
+	const edited = editFrontmatter(readFileSync(source, "utf8"), fields);
+	if (edited === undefined) return { ok: false, error: `${name}.md has no frontmatter` };
+	mkdirSync(paths.root, { recursive: true });
+	atomicWrite(userPath, edited);
+	return { ok: true, path: userPath };
+}
+
+/**
+ * `text` with each field of `fields` set (`null`: removed) in its frontmatter block, the rest as written; undefined
+ * when the text has no frontmatter. The values are plain scalars (a model `provider/model`, a thinking level).
+ */
+export function editFrontmatter(
+	text: string,
+	fields: readonly (readonly [string, string | null])[],
+): string | undefined {
+	const normalized = text.replaceAll("\r\n", "\n");
+	if (!normalized.startsWith("---\n")) return undefined;
+	const end = normalized.indexOf("\n---", 4);
+	if (end === -1) return undefined;
+	const lines = normalized.slice(4, end).split("\n");
+	for (const [key, value] of fields) {
+		const at = lines.findIndex((line) => new RegExp(`^${key}\\s*:`).test(line));
+		if (value === null) {
+			if (at >= 0) lines.splice(at, 1);
+			continue;
+		}
+		const line = `${key}: ${value}`;
+		if (at >= 0) lines[at] = line;
+		else lines.push(line);
+	}
+	return `---\n${lines.join("\n")}\n---${normalized.slice(end + 4)}`;
+}

@@ -679,7 +679,14 @@ export function RolePicker({ where }: ComposerButtonProps) {
 												</span>
 												<span className={styles.rowId}>{model.model}</span>
 												{modelRoles.length > 0 ? (
-													<span className={styles.rowRoles}>{`roles: ${modelRoles.join(" · ")}`}</span>
+													<span
+														className={styles.rowRoles}
+														title={modelRoles.length > 3 ? `roles: ${modelRoles.join(", ")}` : undefined}
+													>
+														{modelRoles.length > 3
+															? `roles: ${modelRoles.slice(0, 3).join(" · ")} +${modelRoles.length - 3}`
+															: `roles: ${modelRoles.join(" · ")}`}
+													</span>
 												) : null}
 											</span>
 											<span className={styles.rowMeta}>{model.contextWindow.toLocaleString()}</span>
@@ -725,7 +732,12 @@ export function RolePicker({ where }: ComposerButtonProps) {
 													</span>
 													<span className={styles.rowId}>{route(role)}</span>
 												</span>
-												<span className={styles.rowMeta}>{role.thinkingLevel ?? "—"}</span>
+												<span className={styles.rowMeta}>
+													{role.thinkingLevel ?? "—"}
+													<span aria-hidden="true" className={styles.caret} data-open={isOpen}>
+														▾
+													</span>
+												</span>
 											</button>
 											{isOpen ? (
 												<div className={styles.roleFacts}>

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ekajaya.role",
-	"version": "0.10.0",
+	"version": "0.10.1",
 	"title": "Model Roles",
 	"description": "omp's model roles for Pi Roam, with a role hub and role stats"
 }

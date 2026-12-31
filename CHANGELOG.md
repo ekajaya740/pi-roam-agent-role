@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1]
+
+### Fixed
+
+- In the Models popover the active **Thinking** level and the current model row now stand out clearly; a model's
+  roles line shows up to three roles and "+N" (the full list on hover); a role row shows a caret and a background
+  when it is expanded.
+
 ## [0.10.0]
 
 ### Changed
