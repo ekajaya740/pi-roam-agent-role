@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.5]
+
+### Fixed
+
+- The Models hub fills a phone's screen again (the modal viewport carries no padding around it).
+
 ## [0.12.4]
 
 ### Fixed

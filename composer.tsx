@@ -576,7 +576,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		<Modal.Root onOpenChange={setOpen} open={open}>
 			<Modal.Portal>
 				<Modal.Backdrop className={styles.backdrop} />
-				<Modal.Viewport className={styles.viewport}>
+				<Modal.Viewport className={styles.viewport} style={{ padding: 0 }}>
 					<Modal.Popup
 						aria-label="Models"
 						className={styles.hub}
