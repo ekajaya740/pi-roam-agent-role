@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1]
+
+### Fixed
+
+- A role's model picker in the hub's detail column resolves the role's provider name to the offered provider, so the
+  current model shows as offered (not "Not available here") and saving writes the provider's name as the role files do.
+
 ## [0.12.0]
 
 ### Changed

@@ -896,9 +896,11 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	);
 }
 
-/** The route a role names as a model choice (a role with no model or an auto level starts at medium). */
-function choiceOfRole(role: Role): ModelChoice | null {
+/** The route a role names as a model choice: resolved to the offered provider's id when the model is offered here. */
+function choiceOfRole(role: Role, models: Rows | undefined): ModelChoice | null {
 	if (role.model === undefined) return null;
+	const offered = choice(role, models);
+	if (offered !== undefined) return offered;
 	const slash = role.model.indexOf("/");
 	if (slash <= 0) return null;
 	const thinking = role.thinkingLevel === undefined || role.thinkingLevel === "auto" ? "medium" : role.thinkingLevel;
@@ -911,6 +913,12 @@ function choiceOfRole(role: Role): ModelChoice | null {
 
 function choiceKey(choice: ModelChoice | null): string {
 	return choice === null ? "" : `${choice.provider}/${choice.model}/${choice.thinking}`;
+}
+
+/** A model choice as a role file writes it: the provider's name when it is one of the offered rows, else its id. */
+function roleModelText(choice: ModelChoice, models: Rows | undefined): string {
+	const row = models?.find((item) => item.provider === choice.provider);
+	return `${row?.name ?? choice.provider}/${choice.model}`;
 }
 
 /**
@@ -928,16 +936,16 @@ function RoleDetail({
 	readonly active: boolean;
 	readonly onSaved: (catalog: Catalog) => void;
 }) {
-	const [choice, setChoice] = useState<ModelChoice | null>(() => choiceOfRole(role));
+	const [choice, setChoice] = useState<ModelChoice | null>(() => choiceOfRole(role, models));
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>();
 	const [saved, setSaved] = useState(false);
-	const initial = choiceOfRole(role);
+	const initial = choiceOfRole(role, models);
 	const dirty = choiceKey(choice) !== choiceKey(initial);
 	// The role's route came from the catalog: a save (or another page's edit) replaces the role, so the draft follows it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: only the role's name and route reset the draft
 	useEffect(() => {
-		setChoice(choiceOfRole(role));
+		setChoice(choiceOfRole(role, models));
 		setError(undefined);
 		setSaved(false);
 	}, [role.name, role.model, role.thinkingLevel]);
@@ -952,7 +960,7 @@ function RoleDetail({
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
 					name: role.name,
-					model: choice === null ? null : `${choice.provider}/${choice.model}`,
+					model: choice === null ? null : roleModelText(choice, models),
 					thinkingLevel: choice === null ? null : choice.thinking,
 				}),
 			});
