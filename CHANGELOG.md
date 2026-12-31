@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.2]
+
+### Changed
+
+- The hub's detail column is wider (340px, sidebar 180px) so the role editor's model and thinking pickers read in full.
+
 ## [0.12.1]
 
 ### Fixed
