@@ -3,6 +3,7 @@
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Command,
@@ -15,7 +16,7 @@ import {
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
-import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type ComposerButtonProps,
@@ -25,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CATALOG_PATH, RoleApp, STATS_PATH } from "./contract.ts";
+import { CATALOG_PATH, MODEL_PATH, RoleApp, STATS_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
 import { rolePlugin } from "./plugin.ts";
@@ -230,18 +231,6 @@ function roleOf(roles: readonly Role[], model: ModelChoice | null | undefined, r
 			return role.name;
 	}
 	return "";
-}
-
-/** The model metadata a role routes to, for the detail column. */
-function modelInfo(role: Role | undefined, rows: Rows | undefined): ModelInfo | undefined {
-	if (role?.model === undefined || rows === undefined) return undefined;
-	const slash = role.model.indexOf("/");
-	if (slash <= 0) return undefined;
-	const provider = role.model.slice(0, slash);
-	const model = role.model.slice(slash + 1);
-	return rows
-		.find((row) => row.provider === provider || row.name === provider)
-		?.models.find((item) => item.model === model);
 }
 
 function route(role: Role): string {
@@ -468,7 +457,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
 		recorded.current = `${model.provider}/${model.model}/${model.thinking}`;
 		recordUse({ role: role.name, via: "picker", ...place(sessionId, conversationId) });
-		setOpen(false);
 	};
 
 	const pickModel = (row: Rows[number], model: ModelInfo) => {
@@ -492,7 +480,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				? { model: `${row.provider}/${model.model}`, via: "model", ...place(sessionId, conversationId) }
 				: { role: active, via: "picker", ...place(sessionId, conversationId) },
 		);
-		setOpen(false);
 	};
 
 	const show = (next: View) => {
@@ -520,7 +507,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 						{ label: `Chat roles ${chat.length}`, roles: chat.filter(matches) },
 						{ label: `Kind roles ${kinds.length}`, roles: kinds.filter(matches) },
 					];
-	const info = modelInfo(shownRole, rows);
 	const currentModel =
 		current === null || current === undefined
 			? undefined
@@ -717,11 +703,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 														data-row=""
 														key={role.name}
 														onClick={() => {
+															setDetail(role.name);
 															if (usable) pick(role);
-															else setDetail(role.name);
 														}}
-														onFocus={() => setDetail(role.name)}
-														onMouseEnter={() => setDetail(role.name)}
 														title={
 															usable
 																? `Use the ${role.name} role for this conversation`
@@ -820,28 +804,21 @@ export function RolePicker({ where }: ComposerButtonProps) {
 					</div>
 					<aside className={styles.detail}>
 						{view.kind === "roles" ? (
-							<>
-								<div className={styles.detailTitle}>
-									{info?.name ??
-										(shownRole === undefined
-											? "Auto"
-											: shownRole.name.charAt(0).toUpperCase() + shownRole.name.slice(1))}
-								</div>
-								<div className={styles.detailName}>{shownRole?.model ?? "auto"}</div>
-								<Fact
-									label="Context"
-									value={info === undefined ? "auto" : info.contextWindow.toLocaleString()}
-								/>
-								<Fact
-									label="Price"
-									value={info === undefined ? "—" : `$${info.cost.input}/$${info.cost.output} per M`}
-								/>
-								<Fact label="Reasoning" value={info?.reasoning === true ? "yes" : "no"} />
-								<Fact label="Role" value={shownRole?.name ?? "—"} />
-								<Fact label="Thinking" value={shownRole?.thinkingLevel ?? "—"} />
-								<div className={styles.muted}>Roles</div>
-								{roleChips}
-							</>
+							shownRole === undefined ? (
+								<div className={styles.muted}>Loading roles…</div>
+							) : (
+								<>
+									<RoleDetail
+										active={shownRole.name === selected}
+										key={shownRole.name}
+										models={rows}
+										onSaved={setCatalog}
+										role={shownRole}
+									/>
+									<div className={styles.muted}>Roles</div>
+									{roleChips}
+								</>
+							)
 						) : shownModel === undefined ? (
 							<div className={styles.muted}>No model selected.</div>
 						) : (
@@ -915,6 +892,132 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				<span className={styles.chevron}>▾</span>
 			</button>
 			{open ? createPortal(hub, document.body) : null}
+		</>
+	);
+}
+
+/** The route a role names as a model choice (a role with no model or an auto level starts at medium). */
+function choiceOfRole(role: Role): ModelChoice | null {
+	if (role.model === undefined) return null;
+	const slash = role.model.indexOf("/");
+	if (slash <= 0) return null;
+	const thinking = role.thinkingLevel === undefined || role.thinkingLevel === "auto" ? "medium" : role.thinkingLevel;
+	return {
+		provider: role.model.slice(0, slash) as ModelChoice["provider"],
+		model: role.model.slice(slash + 1) as ModelChoice["model"],
+		thinking: thinking as ModelChoice["thinking"],
+	};
+}
+
+function choiceKey(choice: ModelChoice | null): string {
+	return choice === null ? "" : `${choice.provider}/${choice.model}/${choice.thinking}`;
+}
+
+/**
+ * A role in the hub's detail column: its description and the controls for the model and thinking level it routes
+ * to. Saving writes the role file through the plugin's model route and refreshes the catalog.
+ */
+function RoleDetail({
+	role,
+	models,
+	active,
+	onSaved,
+}: {
+	readonly role: Role;
+	readonly models: Rows | undefined;
+	readonly active: boolean;
+	readonly onSaved: (catalog: Catalog) => void;
+}) {
+	const [choice, setChoice] = useState<ModelChoice | null>(() => choiceOfRole(role));
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | undefined>();
+	const [saved, setSaved] = useState(false);
+	const initial = choiceOfRole(role);
+	const dirty = choiceKey(choice) !== choiceKey(initial);
+	// The role's route came from the catalog: a save (or another page's edit) replaces the role, so the draft follows it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only the role's name and route reset the draft
+	useEffect(() => {
+		setChoice(choiceOfRole(role));
+		setError(undefined);
+		setSaved(false);
+	}, [role.name, role.model, role.thinkingLevel]);
+
+	const save = async () => {
+		setBusy(true);
+		setError(undefined);
+		setSaved(false);
+		try {
+			const response = await fetch(MODEL_PATH, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					name: role.name,
+					model: choice === null ? null : `${choice.provider}/${choice.model}`,
+					thinkingLevel: choice === null ? null : choice.thinking,
+				}),
+			});
+			if (!response.ok) {
+				const raw = await response.text().catch(() => "");
+				let message = raw.trim() === "" ? `${response.status} ${response.statusText}` : raw;
+				try {
+					const parsed = JSON.parse(raw) as unknown;
+					if (typeof parsed === "object" && parsed !== null) {
+						const detail = Reflect.get(parsed, "message") ?? Reflect.get(parsed, "error");
+						if (typeof detail === "string") message = detail;
+					}
+				} catch {
+					// Not JSON: keep the text.
+				}
+				throw new Error(message);
+			}
+			onSaved((await response.json()) as Catalog);
+			setSaved(true);
+		} catch (reason) {
+			setError(reason instanceof Error ? reason.message : String(reason));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<>
+			<div className={styles.detailTitle}>
+				{role.name.charAt(0).toUpperCase() + role.name.slice(1)}
+				{active ? <span className={styles.activeBadge}>Active — this conversation</span> : null}
+			</div>
+			<p className={styles.roleDescription}>{role.description}</p>
+			<div className={styles.roleMeta}>
+				{role.annotation === undefined ? null : <span>{role.annotation}</span>}
+				<span>{role.kind === "chat" ? "Chat role" : "Kind role"}</span>
+				{role.cycle === undefined ? null : <span>{`cycle ${role.cycle}`}</span>}
+			</div>
+			<div className={styles.editorLabel}>Model and thinking</div>
+			<ModelPicker
+				models={models as unknown as readonly ProviderRows[] | undefined}
+				onChange={(next) => {
+					setChoice(next);
+					setSaved(false);
+				}}
+				onNone={() => {
+					setChoice(null);
+					setSaved(false);
+				}}
+				value={choice}
+			/>
+			<div className={styles.editorRow}>
+				<button
+					className={`${styles.action} ${styles.primary}`}
+					disabled={!dirty || busy}
+					onClick={() => void save()}
+					type="button"
+				>
+					{busy ? "Saving…" : saved && !dirty ? "Saved" : "Save"}
+				</button>
+				{error === undefined ? null : <span className={styles.editorError}>{error}</span>}
+				{saved && !dirty ? null : (
+					<span className={styles.editorNote}>Used when this role is picked or spawned.</span>
+				)}
+			</div>
 		</>
 	);
 }

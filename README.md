@@ -75,20 +75,23 @@ there.
 For a session, the plugin replaces the built-in model and thinking pickers with one **model chip** naming the model
 in use; pressing it opens the **Models** hub: the three-pane dialog omp shows — Roles, All models and each provider in
 the sidebar, the list in the middle (All / Chat / Kinds tabs for roles; models with their context sizes), and the
-facts of the selected item on the right.
+selected item on the right. Picking a role or a model applies it at once and leaves the dialog open (close with Close,
+Escape, the phone × or a click outside).
 
-- **Roles**: a press on a chat role makes it the conversation's role and writes its model and thinking level to the
-  conversation. A kind role is read-only there: it is used on demand by its tools. The acting role is checked;
-  hovering or focusing a row previews its facts in the detail pane.
-- **All models** and each provider: a press picks that model, and the conversation's role becomes the one routing to
-  that model and thinking level (when one matches), so a direct model change updates the role too. Hovering or
-  focusing a row previews the model's facts.
+- **Roles**: the detail column shows and edits the selected role — its description, annotation, kind and cycle, an
+  **Active — this conversation** badge while it is the conversation's role, and the **Model and thinking** picker
+  (an offered model or No model, and the thinking level); **Save** writes the role file.
+- **All models** and each provider: the detail column shows the model's facts (context, price, reasoning, provider,
+  thinking) and the roles that route to it.
 
-The role a conversation runs at is remembered per conversation; the detail pane names it and the chip shows it on a
-phone. The dialog closes on Escape, Close, the phone × or a click outside; focus moves to the search field and returns
-to the chip, arrow keys move through the rows and Tab stays inside. **`/model`** typed in the composer opens the hub
-too, and the command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key **Alt+M**)
-does the same from anywhere in the composer.
+A press on a chat role makes it the conversation's role and writes its model and thinking level to the conversation; a
+kind role is never applied to a conversation (it is used on demand by its tools). A press on a model picks it and
+changes the conversation's role to the one routing to that model and thinking level (when one matches), so a direct
+model change updates the role too. The role a conversation runs at is remembered per conversation; the detail pane
+names it and the chip shows it on a phone. Focus moves to the search field when the dialog opens and returns to the
+chip when it closes; arrow keys move through the rows and Tab stays inside. **`/model`** typed in the composer opens
+the hub too, and the command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key
+**Alt+M**) does the same from anywhere in the composer.
 
 ## How roles are used
 

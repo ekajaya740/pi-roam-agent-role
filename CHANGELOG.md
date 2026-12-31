@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0]
+
+### Changed
+
+- Picking a role or a model in the Models hub no longer closes the dialog: the pick applies at once (a role writes its
+  model and thinking level to the conversation; a model also updates the conversation's role to the one routing to
+  it), the ✓ moves, and the hub stays open until Close, Escape, the phone × or a click outside.
+- The Roles view's detail column shows and edits the selected role: its name (with an "Active — this conversation"
+  badge while it is the conversation's role), description, annotation, kind and cycle, and the **Model and thinking**
+  picker (an offered model or No model, and the thinking level). **Save** writes the role file through the plugin's
+  model route and refreshes the catalog. Context, price and reasoning stay in the All models and provider views.
+
 ## [0.11.1]
 
 ### Changed

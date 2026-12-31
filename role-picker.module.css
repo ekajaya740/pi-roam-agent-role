@@ -285,6 +285,55 @@
 	overflow-y: auto;
 	border-left: 1px solid var(--semantic-color-border-secondary);
 }
+.activeBadge {
+	margin-left: 8px;
+	padding: 1px 7px;
+	color: var(--semantic-color-text-secondary);
+	background: color-mix(in srgb, var(--semantic-color-background-fill-primary) 14%, transparent);
+	border-radius: var(--semantic-dimension-radius-full);
+	font-size: 0.62em;
+	font-weight: 500;
+	vertical-align: middle;
+}
+.roleDescription {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.9em;
+	line-height: 1.4;
+}
+.roleMeta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8em;
+}
+.roleMeta span {
+	padding: 1px 7px;
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	border-radius: var(--semantic-dimension-radius-full);
+}
+.editorLabel {
+	margin-top: 4px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.76em;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+.editorRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.editorError {
+	color: var(--semantic-color-text-danger, #c0392b);
+	font-size: 0.82em;
+}
+.editorNote {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8em;
+}
 .detailTitle {
 	font-size: 1.1em;
 	font-weight: 600;
