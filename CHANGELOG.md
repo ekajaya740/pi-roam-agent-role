@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1]
+
+### Fixed
+
+- The composer's model chip opens the Models hub again (it replaces the default model selector), and the hub's
+  **Use role** button is gone: roles are read-only there, used on demand by the tools (a subagent spawned at a role),
+  never applied to a conversation. **Use model** still picks a model and thinking level for the conversation, and the
+  hub's **Role stats…** button opens the Role stats page.
+
 ## [0.9.0]
 
 ### Removed

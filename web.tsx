@@ -1,24 +1,20 @@
-// The Role stats app: omp's model hub, one row per routing slot. Reads the resolved catalog from the plugin's route
-// and toggles a role's disabled state; its Usage tab shows which roles and sessions used roles. Roles are routing
-// slots used on demand (a subagent spawned at a role), never picked for a conversation: the plugin leaves the
-// composer's own model and thinking pickers in place.
+// The Role stats app: omp's model hub, one row per routing slot. Reads the resolved catalog from the plugin's route and
+// toggles a role's disabled state.
 import { Button, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	appView,
-	type Command,
+	Components,
 	command,
-	homePath,
-	navigate,
-	pageHold,
-	SmartToyIcon,
-	useCommand,
+	componentOf,
 	useMessages,
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
 import { homePart } from "@earendil-works/pi-roam/v1/web/home";
+import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
+import { ModelCommand, modelCompletion, RoleFooter, RolePicker, RolesCommand } from "./composer.tsx";
 import { CATALOG_PATH, RoleApp, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { RolesTile } from "./home-tile.tsx";
 import { messages } from "./messages.ts";
@@ -26,20 +22,6 @@ import { rolePlugin } from "./plugin.ts";
 import type { SessionUsage, TotalRoleUsage, UsageSummary } from "./stats.ts";
 import { resolveTask } from "./tasks.ts";
 import styles from "./web.module.css";
-
-/** Role stats…: opens the Role stats page (the catalog, its toggles and the usage statistics); found by "stats",
- * "statistics", "usage" and "roles". */
-export const RolesCommand: Command = {
-	id: rolePlugin.id("roles"),
-	title: messages.message("app"),
-	searchTerms: [
-		messages.message("statistics"),
-		messages.message("usage"),
-		messages.message("roles"),
-		messages.message("app"),
-	],
-	icon: SmartToyIcon,
-};
 
 type CatalogRole = {
 	readonly name: string;
@@ -87,18 +69,18 @@ export default defineFacet((_host, self) => {
 		component: RolesApp,
 	});
 	self.contribute(Translations, messages.translations);
-	// Role stats…: the command menu's way to the page, from any app on the page.
+	// omp's model hub replaces the composer's model/thinking switchers with one role switcher.
+	self.contribute(Components, [componentOf(ComposerFooterView, RoleFooter, { replaces: true })]);
+	composerPart(self, { slot: "footer", part: "ekajaya.role", component: RolePicker });
+	// Model…: the command menu's way to the hub, as omp's `/model`.
+	command(self, ModelCommand);
+	// Roles…: the command menu's way to the Role stats page, where the usage statistics are.
 	command(self, RolesCommand);
-	pageHold(self, RoleStatsCommandHold);
+	// `/model` in the composer: its `/` completion, and Enter on that draft opens the hub.
+	modelCompletion(self);
 	// The Role stats page's tile on Home.
 	homePart(self, { slot: "tile", part: rolePlugin.id("tile"), component: RolesTile });
 });
-
-/** The page hold handling Role stats… (the page's command menu runs it from any app). */
-function RoleStatsCommandHold() {
-	useCommand(RolesCommand, () => navigate(homePath([], RoleApp)));
-	return null;
-}
 
 function RolesApp() {
 	const { t } = useMessages(messages);

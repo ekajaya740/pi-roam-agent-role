@@ -6,9 +6,9 @@ The Role stats page lists the roles omp knows: **All 16**, **Chat 11**, **Kinds 
 level, a task lookup, the on/off switches and the usage statistics. It is its own app: open it from the **Role stats**
 tile on Home or the command menu's **Role stats…** command (found by "stats", "statistics", "roles" and "usage").
 
-Roles are routing slots, used on demand: a conversation runs on its own model and thinking (Pi's built-in pickers;
-the plugin does not replace them) and the agent asks `role_for_task` which role a task uses and spawns a subagent at
-that role with `role_spawn_with_fallback`. Nothing is "switched" to a role by hand.
+Roles are routing slots, used on demand: the agent asks `role_for_task` which role a task uses and spawns a subagent
+at that role with `role_spawn_with_fallback`; nothing is "switched" to a role by hand. The composer's model chip
+opens the Models hub (below).
 
 ## Roles
 
@@ -67,6 +67,22 @@ A user role overrides a bundled role of the same name. The plugin refreshes the 
 file or the disabled list changes. Files are machine-local: a session on another machine sees the roles installed
 there.
 
+## Composer hub
+
+For a session, the plugin replaces the built-in model and thinking pickers with one **model chip** naming the model
+in use; pressing it opens omp's Models hub. Its sidebar switches between **Roles**, **All models** and each provider.
+The **Roles** view lists the roles — All/Chat/Kinds tabs, annotations, cycle chips, model and thinking level — with a
+detail column showing the selected role's model facts. Roles are read-only here: there is no **Use role** button,
+because a role is used on demand by the tools (a subagent spawned at it), never applied to a conversation. The
+**All models** and provider views list the offered models with their facts, and **Use model** writes that model to
+the conversation (keeping the current thinking level on the same model, otherwise `medium` for a reasoning model and
+`off` for one that does not reason). The **Role stats…** button opens the Role stats page.
+
+**`/model`** typed in the composer opens the same hub: the plugin adds `model` to the composer's `/` completion list,
+and Enter on a draft of exactly `/model` clears the draft and opens the hub instead of sending the words to the
+agent. The command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key **Alt+M**) does
+the same from anywhere in the composer.
+
 ## How roles are used
 
 A role is read when a task needs it, never picked for a conversation:
@@ -78,7 +94,7 @@ A role is read when a task needs it, never picked for a conversation:
 - Kind roles (`image`, `web`, `speech`, `dictation`, `judge`) are read by the plugins that use those models.
 
 The roles skill (`~/.config/pi/skills/pi-roam-roles/roles/SKILL.md`) lists the enabled roles and their routes, so an
-agent knows which role to ask for. The plugin leaves the composer's own model and thinking pickers in place.
+agent knows which role to ask for.
 
 ## Which role a task uses
 
@@ -103,12 +119,14 @@ level from the catalog, refuses a disabled role, and answers the `role` and `mod
 
 The plugin records each time a role is used:
 
-- a subagent spawned with `role_spawn_with_fallback` given a `role` (`spawn`).
+- a subagent spawned with `role_spawn_with_fallback` given a `role` (`spawn`),
+- a direct model picked in the Models hub (`model`, counted under `provider/model`),
+- a model change made outside the hub (`session`).
 
-Earlier versions also recorded picks from a composer role hub (`picker`, `model`, `session`); those lines stay in the
-file and are summarized the same way. Each use is one JSON line appended to `~/.config/pi/roles.usage.jsonl`
-(`PI_ROAM_ROLES_USAGE` overrides the path): `at`, `role` (or `model`), `via`, and where it happened: `session` (the
-session's id) and `conversation`. The Role stats page has a **Usage** tab with two views:
+Earlier versions also recorded role picks from the hub (`picker`); those lines stay in the file and are summarized the
+same way. Each use is one JSON line appended to `~/.config/pi/roles.usage.jsonl` (`PI_ROAM_ROLES_USAGE` overrides the
+path): `at`, `role` (or `model`), `via`, and where it happened: `session` (the session's id) and `conversation`. The
+Role stats page has a **Usage** tab with two views:
 
 - **By role**: every used role, busiest first, with its uses, the number of sessions it was used in, its last use and
   how it was used;
@@ -117,7 +135,7 @@ session's id) and `conversation`. The Role stats page has a **Usage** tab with t
   each role's uses and how it was used.
 
 The tab also has a **Clear statistics** button; every role row in the All/Chat/Kinds tabs shows its use count.
-Statistics are machine-local, like the role files, and best effort: a failed write never stops a spawn.
+Statistics are machine-local, like the role files, and best effort: a failed write never stops a pick or a spawn.
 
 ## Fallback models
 
