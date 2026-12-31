@@ -39,6 +39,7 @@
 	gap: 0;
 	width: min(1120px, 94vw);
 	height: min(740px, 88vh);
+	max-block-size: none;
 	padding: 0;
 	color: var(--semantic-color-text-primary);
 	background: var(--semantic-color-background-surface);

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.6]
+
+### Fixed
+
+- The Models hub lifts the Elanor modal popup's max-height cap so it fills a phone's screen edge to edge.
+
 ## [0.12.5]
 
 ### Fixed
