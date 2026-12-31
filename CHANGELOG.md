@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.0]
+
+### Added
+
+- The role chip takes over the model field of the start screen too (the coding app's "What do you want to do?"), so the
+  first page's model and thinking pickers are gone and its one model control is the chip, opening the Models hub as a
+  session's does. A composer outside a session has no conversation to route, so the chip names the role the sessions
+  made there start at — the model the nearest **Session defaults** name — and a pick writes that role's model and
+  thinking level into those defaults, as **Set current model as default** does; the hub's badge says "Active — new
+  sessions here" and a role row's title says it too. Where the reader may not edit the defaults (so a pick would be
+  refused) the chip draws nothing and Pi's own pickers stay. **`/model`** and the **Model…** command work there as
+  well, and so does the start screen's own model picker, untouched, whenever the chip is not showing.
+
 ## [0.13.3]
 
 ### Fixed

@@ -91,6 +91,12 @@ chip when it closes; arrow keys move through the rows and Tab stays inside. **`/
 the hub too, and the command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key
 **Alt+M**) does the same from anywhere in the composer.
 
+The chip also takes over the start screen's model field (the coding app's "What do you want to do?", before any session
+exists). There is no conversation to route yet, so the chip names the role the sessions made there start at — the model
+the nearest **Session defaults** name — and a pick writes that role's model and thinking level into those defaults (what
+**Set current model as default** does), so the new session starts at the role: the hub's badge then reads **Active — new
+sessions here**. A reader who may not edit the defaults keeps Pi's own pickers there instead.
+
 ## How roles are used
 
 A role is read when a task needs it, never picked for a conversation:

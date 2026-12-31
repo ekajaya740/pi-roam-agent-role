@@ -1,12 +1,15 @@
 // omp's role hub in the composer: the model/thinking switchers become one Role trigger that opens the Roles view.
-// Picking a role writes its model choice to the conversation through the session agent's Configure.
+// Inside a session, picking a role writes its model choice to the conversation through the session agent's Configure. On
+// the start screen (a composer outside a session, the coding app's "What do you want to do?") there is no conversation to
+// route yet: the trigger names the role the sessions made there start at and a pick writes that role's choice into the
+// nearest Session defaults, the model the new session's make carries.
 
 import { Modal } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Command,
 	SmartToyIcon,
@@ -15,16 +18,17 @@ import {
 	useHeld,
 	useMessages,
 	useNarrowViewport,
+	useThing,
 } from "@earendil-works/pi-roam/v1/web";
-import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useNearestDefaults, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type ComposerButtonProps,
 	type ComposerFooterViewProps,
 	composerPart,
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { CATALOG_PATH, MODEL_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
@@ -246,51 +250,22 @@ function route(role: Role): string {
 	return `${role.auto === true ? "auto → " : ""}${role.model ?? "auto"}`;
 }
 
-/** The composer's role switcher: omp's Roles view in a modal. */
-export function RolePicker({ where }: ComposerButtonProps) {
-	const narrow = useNarrowViewport();
-	const session = where.session;
-	const conversation = where.conversation;
-	const agent = useSessionAgent(session ?? ("" as never), ["model", "settings"]);
-	const configure = agent.kind === "ready" ? agent.held.can.configure : undefined;
-	const action = useAction(configure);
-	const offered = useSessionModels(where.workspace, "own");
-	const rows = offered.kind === "ready" ? (offered.rows as Rows) : undefined;
-	const canPick = session !== undefined && conversation !== undefined && configure !== undefined;
-	const canPickRef = useRef(canPick);
-	canPickRef.current = canPick;
+/**
+ * The composer's role switcher: omp's Roles view in a modal. A session's composer routes that conversation; a composer
+ * outside one (the start screen) has no conversation yet, so it routes the sessions made there (see `StartRolePicker`).
+ */
+export function RolePicker(props: ComposerButtonProps) {
+	const { session, conversation } = props.where;
+	return session === undefined || conversation === undefined ? (
+		<StartRolePicker {...props} />
+	) : (
+		<SessionRolePicker {...props} />
+	);
+}
+
+/** The roles the hub lists: the plugin's catalog route, read once a switcher mounts, and what a role's save answers. */
+function useRoleCatalog(): [Catalog | undefined, (catalog: Catalog) => void] {
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
-	const [picked, setPicked] = useState<string | undefined>();
-	const [open, setOpen] = useState(false);
-	const [tab, setTab] = useState<Tab>("all");
-	const [search, setSearch] = useState("");
-	const [detail, setDetail] = useState<string | undefined>();
-	const [view, setView] = useState<View>({ kind: "roles" });
-	const [modelPicked, setModelPicked] = useState<string | undefined>();
-	const trigger = useRef<HTMLButtonElement | null>(null);
-	const hubRef = useRef<HTMLDivElement | null>(null);
-	const searchRef = useRef<HTMLInputElement | null>(null);
-	const wasOpen = useRef(false);
-	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
-	useEffect(() => {
-		try {
-			setPicked(localStorage.getItem(key) ?? undefined);
-		} catch {
-			setPicked(undefined);
-		}
-	}, [key]);
-
-	useEffect(() => {
-		if (open) {
-			wasOpen.current = true;
-			return;
-		}
-		if (wasOpen.current) {
-			wasOpen.current = false;
-			trigger.current?.focus();
-		}
-	}, [open]);
-
 	useEffect(() => {
 		let live = true;
 		void (async () => {
@@ -307,12 +282,136 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			live = false;
 		};
 	}, []);
+	return [catalog, setCatalog];
+}
 
-	const roles = useMemo(
-		() => (catalog?.roles ?? []).filter((role) => role.enabled && role.kind === "chat"),
-		[catalog],
+/** The enabled chat roles of `catalog`: what a conversation or a start screen may route. */
+function chatRoles(catalog: Catalog | undefined): readonly Role[] {
+	return (catalog?.roles ?? []).filter((role) => role.enabled && role.kind === "chat");
+}
+
+/** `/model` in the composer: Enter on a draft of exactly that opens the hub instead of sending it to the agent, and the
+ * draft is cleared. The composer's own key handling listens below this panel, so a capture listener runs first. */
+function useModelDraft(canPick: boolean, chip: RefObject<HTMLButtonElement | null>, open: () => void): void {
+	useEffect(() => {
+		const panel = chip.current?.closest<HTMLElement>("[data-composer]");
+		if (!canPick || panel === null || panel === undefined) return;
+		const field = () => panel.querySelector<HTMLElement>("[data-message]");
+		// Clears the draft the way a person's delete does: the editor turns its input events into the new value.
+		const take = (draft: HTMLElement) => {
+			draft.focus();
+			const range = document.createRange();
+			range.selectNodeContents(draft);
+			const selection = window.getSelection();
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+			document.execCommand("delete");
+			open();
+		};
+		// Enter sends on a keyboard; on a touch screen Enter adds a line and only the Send button sends, so both are caught.
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+			const draft = field();
+			if (draft === null || !isModelCommand(draft.textContent ?? "")) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			take(draft);
+		};
+		const onClick = (event: MouseEvent) => {
+			const send = event.target instanceof Element ? event.target.closest("[data-composer-send]") : null;
+			if (send === null) return;
+			const draft = field();
+			if (draft === null || !isModelCommand(draft.textContent ?? "")) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			take(draft);
+		};
+		panel.addEventListener("keydown", onKeyDown, true);
+		panel.addEventListener("click", onClick, true);
+		return () => {
+			panel.removeEventListener("keydown", onKeyDown, true);
+			panel.removeEventListener("click", onClick, true);
+		};
+	}, [canPick, chip, open]);
+}
+
+/** The chip: what the composer routes at, and the level it runs at; a press opens the hub. */
+function RoleChip({
+	label,
+	level,
+	open,
+	onOpen,
+	chipRef,
+	title,
+	mark,
+}: {
+	readonly label: string;
+	readonly level: string | undefined;
+	readonly open: boolean;
+	readonly onOpen: () => void;
+	readonly chipRef: RefObject<HTMLButtonElement | null>;
+	readonly title: string | undefined;
+	/** Set on the start screen's chip: the page hides Pi's own pickers beside it (`role-picker.module.css`). */
+	readonly mark: boolean;
+}) {
+	return (
+		<button
+			aria-expanded={open}
+			aria-haspopup="dialog"
+			className={styles.trigger}
+			data-role-chip={mark ? "" : undefined}
+			onClick={onOpen}
+			ref={chipRef}
+			title={title}
+			type="button"
+		>
+			{label}
+			{level === undefined ? null : <span className={styles.level}>{level}</span>}
+			<span className={styles.chevron}>▾</span>
+		</button>
 	);
-	const all = catalog?.roles ?? [];
+}
+
+/**
+ * A session composer's role chip: the conversation's model choice, which a pick writes through the session agent's
+ * Configure (`AgentConversation`'s), and the role that choice routes to.
+ */
+function SessionRolePicker({ where }: ComposerButtonProps) {
+	const narrow = useNarrowViewport();
+	const session = where.session;
+	const conversation = where.conversation;
+	const agent = useSessionAgent(session ?? ("" as never), ["model", "settings"]);
+	const configure = agent.kind === "ready" ? agent.held.can.configure : undefined;
+	const action = useAction(configure);
+	const offered = useSessionModels(where.workspace, "own");
+	const rows = offered.kind === "ready" ? (offered.rows as Rows) : undefined;
+	const canPick = session !== undefined && conversation !== undefined && configure !== undefined;
+	const [catalog, setCatalog] = useRoleCatalog();
+	const [picked, setPicked] = useState<string | undefined>();
+	const [open, setOpen] = useState(false);
+	const chip = useRef<HTMLButtonElement | null>(null);
+	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
+	useEffect(() => {
+		try {
+			setPicked(localStorage.getItem(key) ?? undefined);
+		} catch {
+			setPicked(undefined);
+		}
+	}, [key]);
+
+	useModelDraft(canPick, chip, () => setOpen(true));
+	// Model…: the command menu's way to open this hub, where the composer may change the model.
+	useCommand(
+		ModelCommand,
+		canPick
+			? () => {
+					setOpen(true);
+				}
+			: undefined,
+	);
+	if (session === undefined || conversation === undefined || configure === undefined) return null;
+
+	const roles = chatRoles(catalog);
 	const settings =
 		agent.kind === "ready"
 			? (
@@ -339,61 +438,10 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	};
 	// Several roles share a model and level; remember the one picked so Vision does not snap back to smol.
 	const selected = same(roles.find((role) => role.name === picked)) ? (picked ?? "") : roleOf(roles, current, rows);
-	const shownRole = all.find((role) => role.name === (detail ?? selected)) ?? all[0];
-
-	// `/model` in the composer: Enter on a draft of exactly that opens this hub instead of sending it to the agent, and
-	// the draft is cleared. The composer's own key handling listens below this panel, so a capture listener runs first.
-	useEffect(() => {
-		const panel = trigger.current?.closest<HTMLElement>("[data-composer]");
-		if (!canPick || panel === null || panel === undefined) return;
-		const field = () => panel.querySelector<HTMLElement>("[data-message]");
-		// Clears the draft the way a person's delete does: the editor turns its input events into the new value.
-		const take = (draft: HTMLElement) => {
-			draft.focus();
-			const range = document.createRange();
-			range.selectNodeContents(draft);
-			const selection = window.getSelection();
-			selection?.removeAllRanges();
-			selection?.addRange(range);
-			document.execCommand("delete");
-			setOpen(true);
-		};
-		// Enter sends on a keyboard; on a touch screen Enter adds a line and only the Send button sends, so both are caught.
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-			const draft = field();
-			if (draft === null || !isModelCommand(draft.textContent ?? "")) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			take(draft);
-		};
-		const onClick = (event: MouseEvent) => {
-			const send = event.target instanceof Element ? event.target.closest("[data-composer-send]") : null;
-			if (send === null) return;
-			const draft = field();
-			if (draft === null || !isModelCommand(draft.textContent ?? "")) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			take(draft);
-		};
-		panel.addEventListener("keydown", onKeyDown, true);
-		panel.addEventListener("click", onClick, true);
-		return () => {
-			panel.removeEventListener("keydown", onKeyDown, true);
-			panel.removeEventListener("click", onClick, true);
-		};
-	}, [canPick]);
-
-	// Model…: the command menu's way to open this hub, where the composer may change the model.
-	useCommand(
-		ModelCommand,
-		canPick
-			? () => {
-					setOpen(true);
-				}
-			: undefined,
-	);
-	if (session === undefined || conversation === undefined || configure === undefined) return null;
+	const currentModel =
+		current === null || current === undefined
+			? undefined
+			: rows?.find((row) => row.provider === current.provider)?.models.find((item) => item.model === current.model);
 
 	/** Remembers the role this conversation runs at (the one the model and level match), per conversation. */
 	const remember = (role: string | undefined) => {
@@ -431,6 +479,198 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		remember(active);
 		action.run((ctx) => configure.setModel({ conversation, model: modelChoice }, ctx));
 	};
+
+	return (
+		<>
+			<RoleChip
+				chipRef={chip}
+				label={
+					narrow && selected !== ""
+						? selected.charAt(0).toUpperCase() + selected.slice(1)
+						: (currentModel?.name ?? current?.model ?? "Choose model")
+				}
+				level={current?.thinking}
+				mark={false}
+				onOpen={() => setOpen(true)}
+				open={open}
+				title={undefined}
+			/>
+			<ModelsHub
+				active={selected}
+				activeLabel="Active — this conversation"
+				catalog={catalog}
+				current={current}
+				forWhom="this conversation"
+				onOpenChange={setOpen}
+				onPickModel={pickModel}
+				onPickRole={pick}
+				onSaved={setCatalog}
+				open={open}
+				rows={rows}
+				trigger={chip}
+			/>
+		</>
+	);
+}
+
+/**
+ * The start screen's role chip: a composer outside a session, where a new session is about to be made there. No
+ * conversation exists to route, so the choice in effect is the nearest Session defaults' (what a new session starts
+ * at), and a pick writes the role's model and thinking level there — the defaults' write, as "Set current model as
+ * default" does. Without the defaults' write (none the reader may edit) it draws nothing and Pi's own pickers stay.
+ */
+function StartRolePicker({ where }: ComposerButtonProps) {
+	const offered = useSessionModels(where.workspace, "new");
+	const rows = offered.kind === "ready" ? (offered.rows as Rows) : undefined;
+	const nearest = useNearestDefaults(where.workspace);
+	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
+	const thing = nearest.kind === "ready" ? nearest.thing : undefined;
+	const hold = useThing(SessionDefaultsKind, where.workspace, thing, NO_READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const edit = held?.can.edit;
+	const action = useAction(held);
+	const [catalog, setCatalog] = useRoleCatalog();
+	const [open, setOpen] = useState(false);
+	const chip = useRef<HTMLButtonElement | null>(null);
+	const setModel = useMemo(
+		() =>
+			edit === undefined ? undefined : (model: ModelChoice) => action.run((ctx) => edit.setFields({ model }, ctx)),
+		[edit, action],
+	);
+
+	useModelDraft(setModel !== undefined, chip, () => setOpen(true));
+	useCommand(
+		ModelCommand,
+		setModel === undefined
+			? undefined
+			: () => {
+					setOpen(true);
+				},
+	);
+	if (setModel === undefined) return null;
+
+	const roles = chatRoles(catalog);
+	// The choice new sessions here start at, as the coding app's start composer takes it: the nearest defaults' model,
+	// else the first model the nearest provider offers.
+	const current = defaults?.model ?? firstOffered(rows as unknown as readonly ProviderRows[] | undefined) ?? undefined;
+	const selected = roleOf(roles, current, rows);
+	const currentModel =
+		current === null || current === undefined
+			? undefined
+			: rows?.find((row) => row.provider === current.provider)?.models.find((item) => item.model === current.model);
+
+	const pick = (role: Role) => {
+		// Only a chat role names a session's model: a kind role is used on demand by its tools.
+		if (role.kind !== "chat") return;
+		const target = choice(role, rows);
+		if (target !== undefined) setModel(target);
+	};
+
+	const pickModel = (row: Rows[number], model: ModelInfo) => {
+		const thinking =
+			current !== null && current !== undefined && current.provider === row.provider && current.model === model.model
+				? current.thinking
+				: thinkingFor(model);
+		setModel({
+			provider: row.provider as ModelChoice["provider"],
+			model: model.model as ModelChoice["model"],
+			thinking,
+		});
+	};
+
+	return (
+		<>
+			<RoleChip
+				chipRef={chip}
+				label={
+					selected === ""
+						? (currentModel?.name ?? current?.model ?? "Choose model")
+						: selected.charAt(0).toUpperCase() + selected.slice(1)
+				}
+				level={current?.thinking}
+				mark={true}
+				onOpen={() => setOpen(true)}
+				open={open}
+				title="New sessions here start at this role; the Models hub sets it"
+			/>
+			<ModelsHub
+				active={selected}
+				activeLabel="Active — new sessions here"
+				catalog={catalog}
+				current={current}
+				forWhom="new sessions here"
+				onOpenChange={setOpen}
+				onPickModel={pickModel}
+				onPickRole={pick}
+				onSaved={setCatalog}
+				open={open}
+				rows={rows}
+				trigger={chip}
+			/>
+		</>
+	);
+}
+
+/** What `ModelsHub` draws (see its own head). */
+type ModelsHubProps = {
+	readonly open: boolean;
+	readonly onOpenChange: (open: boolean) => void;
+	/** The chip the focus returns to when the hub closes. */
+	readonly trigger: RefObject<HTMLButtonElement | null>;
+	readonly rows: Rows | undefined;
+	readonly catalog: Catalog | undefined;
+	readonly onSaved: (catalog: Catalog) => void;
+	readonly current: ModelChoice | null | undefined;
+	/** The role in effect: checked in the roles list, marked Active in its detail. */
+	readonly active: string;
+	/** The detail's badge words: what "active" means here (this conversation, or new sessions here). */
+	readonly activeLabel: string;
+	/** Whom a role press routes, in a row's title: "this conversation" or "new sessions here". */
+	readonly forWhom: string;
+	readonly onPickRole: (role: Role) => void;
+	readonly onPickModel: (row: Rows[number], model: ModelInfo) => void;
+};
+
+/**
+ * The Models hub: omp's three panes (Roles, All models and each provider), over the models this composer offers and
+ * the roles of the plugin's catalog. A press applies at once and leaves the dialog open.
+ */
+function ModelsHub({
+	open,
+	onOpenChange,
+	trigger,
+	rows,
+	catalog,
+	onSaved,
+	current,
+	active,
+	activeLabel,
+	forWhom,
+	onPickRole,
+	onPickModel,
+}: ModelsHubProps) {
+	const [tab, setTab] = useState<Tab>("all");
+	const [search, setSearch] = useState("");
+	const [detail, setDetail] = useState<string | undefined>();
+	const [view, setView] = useState<View>({ kind: "roles" });
+	const [modelPicked, setModelPicked] = useState<string | undefined>();
+	const hubRef = useRef<HTMLDivElement | null>(null);
+	const searchRef = useRef<HTMLInputElement | null>(null);
+	const wasOpen = useRef(false);
+
+	useEffect(() => {
+		if (open) {
+			wasOpen.current = true;
+			return;
+		}
+		if (wasOpen.current) {
+			wasOpen.current = false;
+			trigger.current?.focus();
+		}
+	}, [open, trigger]);
+
+	const all = catalog?.roles ?? [];
+	const shownRole = all.find((role) => role.name === (detail ?? active)) ?? all[0];
 
 	const show = (next: View) => {
 		setView(next);
@@ -470,10 +710,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 						{ label: `Chat roles ${chat.length}`, roles: chat.filter(matches) },
 						{ label: `Kind roles ${kinds.length}`, roles: kinds.filter(matches) },
 					];
-	const currentModel =
-		current === null || current === undefined
-			? undefined
-			: rows?.find((row) => row.provider === current.provider)?.models.find((item) => item.model === current.model);
 	const counts = { all: all.length, chat: chat.length, kind: kinds.length };
 
 	const allRows = rows ?? [];
@@ -544,8 +780,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			const listRows = [...root.querySelectorAll<HTMLElement>("[data-row]")];
 			if (listRows.length === 0) return;
-			const active = document.activeElement;
-			const index = active instanceof HTMLElement ? listRows.indexOf(active) : -1;
+			const activeElement = document.activeElement;
+			const index = activeElement instanceof HTMLElement ? listRows.indexOf(activeElement) : -1;
 			const next =
 				event.key === "ArrowDown"
 					? index < 0
@@ -559,8 +795,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		}
 	};
 
-	const hub = (
-		<Modal.Root onOpenChange={setOpen} open={open}>
+	return (
+		<Modal.Root onOpenChange={onOpenChange} open={open}>
 			<Modal.Portal>
 				<Modal.Backdrop className={styles.backdrop} />
 				<Modal.Viewport className={styles.viewport} style={{ padding: 0 }}>
@@ -586,7 +822,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 							<button
 								aria-label="Close"
 								className={styles.headClose}
-								onClick={() => setOpen(false)}
+								onClick={() => onOpenChange(false)}
 								type="button"
 							>
 								×
@@ -645,21 +881,21 @@ export function RolePicker({ where }: ComposerButtonProps) {
 													{group.roles.map((role) => {
 														const usable =
 															role.enabled && role.kind === "chat" && choice(role, rows) !== undefined;
-														const active = role.name === selected;
+														const isActive = role.name === active;
 														return (
 															<button
-																aria-current={active ? "true" : undefined}
+																aria-current={isActive ? "true" : undefined}
 																className={`${styles.row} ${role.enabled ? "" : styles.off}`}
-																data-active={active}
+																data-active={isActive}
 																data-row=""
 																key={role.name}
 																onClick={() => {
 																	setDetail(role.name);
-																	if (usable) pick(role);
+																	if (usable) onPickRole(role);
 																}}
 																title={
 																	usable
-																		? `Use the ${role.name} role for this conversation`
+																		? `Use the ${role.name} role for ${forWhom}`
 																		: role.kind === "kind"
 																			? `${role.name} is used on demand by its tools, not by a conversation`
 																			: undefined
@@ -667,7 +903,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 																type="button"
 															>
 																<span className={styles.name}>
-																	{active ? (
+																	{isActive ? (
 																		<span aria-hidden="true" className={styles.check}>
 																			✓
 																		</span>
@@ -715,25 +951,25 @@ export function RolePicker({ where }: ComposerButtonProps) {
 													</div>
 													{group.models.map((model) => {
 														const modelId = modelKey(group.row, model);
-														const active =
+														const isCurrent =
 															current !== null &&
 															current !== undefined &&
 															current.provider === group.row.provider &&
 															current.model === model.model;
 														return (
 															<button
-																aria-current={active ? "true" : undefined}
+																aria-current={isCurrent ? "true" : undefined}
 																className={styles.row}
-																data-active={active}
+																data-active={isCurrent}
 																data-row=""
 																key={modelId}
-																onClick={() => pickModel(group.row, model)}
+																onClick={() => onPickModel(group.row, model)}
 																onFocus={() => setModelPicked(modelId)}
 																onMouseEnter={() => setModelPicked(modelId)}
 																type="button"
 															>
 																<span className={styles.name}>
-																	{active ? (
+																	{isCurrent ? (
 																		<span aria-hidden="true" className={styles.check}>
 																			✓
 																		</span>
@@ -760,11 +996,12 @@ export function RolePicker({ where }: ComposerButtonProps) {
 									) : (
 										<>
 											<RoleDetail
-												active={shownRole.name === selected}
+												active={shownRole.name === active}
+												activeLabel={activeLabel}
 												cycle={cycleOf.get(shownRole.name) ?? shownRole.cycle}
 												key={shownRole.name}
 												models={rows}
-												onSaved={setCatalog}
+												onSaved={onSaved}
 												role={shownRole}
 											/>
 											<div className={styles.muted}>Roles</div>
@@ -818,7 +1055,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 										: `${shownModel.model.name} · ${shownModel.row.name}`}
 							</span>
 							<div className={styles.footRight}>
-								<button className={styles.action} onClick={() => setOpen(false)} type="button">
+								<button className={styles.action} onClick={() => onOpenChange(false)} type="button">
 									Close
 								</button>
 							</div>
@@ -827,26 +1064,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				</Modal.Viewport>
 			</Modal.Portal>
 		</Modal.Root>
-	);
-
-	return (
-		<>
-			<button
-				aria-expanded={open}
-				aria-haspopup="dialog"
-				className={styles.trigger}
-				onClick={() => setOpen(true)}
-				ref={trigger}
-				type="button"
-			>
-				{narrow && selected !== ""
-					? selected.charAt(0).toUpperCase() + selected.slice(1)
-					: (currentModel?.name ?? current?.model ?? "Choose model")}
-				{current?.thinking === undefined ? null : <span className={styles.level}>{current.thinking}</span>}
-				<span className={styles.chevron}>▾</span>
-			</button>
-			{hub}
-		</>
 	);
 }
 
@@ -883,12 +1100,15 @@ function RoleDetail({
 	role,
 	models,
 	active,
+	activeLabel,
 	cycle,
 	onSaved,
 }: {
 	readonly role: Role;
 	readonly models: Rows | undefined;
 	readonly active: boolean;
+	/** The badge's words for what "active" means here (this conversation, or new sessions here). */
+	readonly activeLabel: string;
 	/** The role's place in the cycle order (its own `cycle`, else where it falls after those that have one). */
 	readonly cycle: number | undefined;
 	readonly onSaved: (catalog: Catalog) => void;
@@ -951,7 +1171,7 @@ function RoleDetail({
 		<>
 			<div className={styles.detailTitle}>
 				{role.name.charAt(0).toUpperCase() + role.name.slice(1)}
-				{active ? <span className={styles.activeBadge}>Active — this conversation</span> : null}
+				{active ? <span className={styles.activeBadge}>{activeLabel}</span> : null}
 			</div>
 			<p className={styles.roleDescription}>{role.description}</p>
 			<div className={styles.roleMeta}>

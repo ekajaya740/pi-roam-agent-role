@@ -574,3 +574,12 @@
 		background: color-mix(in srgb, var(--semantic-color-background-fill-primary) 12%, transparent);
 	}
 }
+
+/*
+ * The start screen's own model field: the coding app's start composer passes Pi's ghost model and thinking triggers as
+ * its footer's node, so they would stand beside the role chip. While the chip shows in that footer (a sibling entry of
+ * its row), the row's other children go: the first page then has the one model control a session's composer has.
+ */
+[data-coding-start-composer] [data-composer-footer]:has([data-role-chip]) > :not(:has([data-role-chip])) {
+	display: none;
+}
