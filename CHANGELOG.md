@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.4]
+
+### Fixed
+
+- Closing the Models hub returns focus to the model chip.
+
 ## [0.12.3]
 
 ### Fixed

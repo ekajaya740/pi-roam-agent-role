@@ -264,6 +264,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const trigger = useRef<HTMLButtonElement | null>(null);
 	const hubRef = useRef<HTMLDivElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
+	const wasOpen = useRef(false);
 	// The model this composer last recorded a use for: a change to another one is a use made outside the hub too.
 	const recorded = useRef<string>("");
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
@@ -274,6 +275,17 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			setPicked(undefined);
 		}
 	}, [key]);
+
+	useEffect(() => {
+		if (open) {
+			wasOpen.current = true;
+			return;
+		}
+		if (wasOpen.current) {
+			wasOpen.current = false;
+			trigger.current?.focus();
+		}
+	}, [open]);
 
 	useEffect(() => {
 		let live = true;
