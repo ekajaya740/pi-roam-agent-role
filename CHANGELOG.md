@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0]
+
+### Added
+
+- The Role stats page edits roles: **Edit** on a role or **New role** opens an editor with a model and thinking-level
+  picker (the offered models, or No model for auto) and, for a new role, its name and description. Saving writes
+  `~/.config/pi/roles/<name>.md` (a bundled role is copied to the user layer first).
+- `POST /x/ekajaya.role/model`: save a role's model and thinking level, or create a new custom chat role.
+- `createRole` and validation in `writeRoleModel` in the catalog module.
+
 ## [0.10.1]
 
 ### Fixed

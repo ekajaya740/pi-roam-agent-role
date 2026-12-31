@@ -1,7 +1,9 @@
 // The Role stats app: omp's model hub, one row per routing slot. Reads the resolved catalog from the plugin's route and
 // toggles a role's disabled state.
 import { Button, Text } from "@earendil-works/elanor-react";
-import { defineFacet, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { defineFacet, PI_WORKSPACE, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import {
 	AddIcon,
 	appView,
@@ -10,12 +12,14 @@ import {
 	componentOf,
 	useMessages,
 	useTargetNames,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { homePart } from "@earendil-works/pi-roam/v1/web/home";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { ComposerFooterView, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { ModelCommand, modelCompletion, RoleFooter, RolePicker, RolesCommand } from "./composer.tsx";
-import { CATALOG_PATH, RoleApp, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
+import { CATALOG_PATH, MODEL_PATH, RoleApp, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { RolesTile } from "./home-tile.tsx";
 import { messages } from "./messages.ts";
 import { rolePlugin } from "./plugin.ts";
@@ -44,6 +48,12 @@ type Catalog = { readonly roles: readonly CatalogRole[]; readonly findings: read
 type Tab = "all" | "chat" | "kind" | "usage";
 
 type UsageView = "roles" | "sessions";
+
+/** What the editor opens on: a new role, or one of the catalog's roles. */
+type Editing = { readonly kind: "new" } | { readonly kind: "role"; readonly name: string };
+
+/** The workspace hold selection: the Pi workspace's id, for the offered models the editor picks from. */
+const PI_INFO = ["info"] as const;
 
 async function fetchStats(): Promise<UsageSummary> {
 	const response = await fetch(STATS_PATH, { cache: "no-store" });
@@ -90,6 +100,12 @@ function RolesApp() {
 	const [task, setTask] = useState("");
 	const [stats, setStats] = useState<UsageSummary | undefined>();
 	const [usageView, setUsageView] = useState<UsageView>("roles");
+	const [editing, setEditing] = useState<Editing | undefined>();
+	// The offered models, for the role editor's picker: the models new sessions at Pi may use. Read-only, optional.
+	const piHold = useWorkspace(PI_WORKSPACE, PI_INFO);
+	const pi = piHold.kind === "ready" ? piHold.held.data.info.workspace : undefined;
+	const offered = useSessionModels(pi, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const sessionRows = stats?.sessions ?? [];
 	const sessionIds = sessionRows.map((row) => row.session).filter((id): id is string => id !== null);
 	const names = useTargetNames({ workspaces: sessionIds as unknown as readonly WorkspaceId[] });
@@ -128,6 +144,12 @@ function RolesApp() {
 			live = false;
 		};
 	}, []);
+
+	const saveCatalog = (next: Catalog): void => {
+		setCatalog(next);
+		setEditing(undefined);
+		setError(undefined);
+	};
 
 	const toggle = async (role: CatalogRole) => {
 		try {
@@ -181,6 +203,12 @@ function RolesApp() {
 		return names.workspaces.get(row.session as WorkspaceId)?.name ?? row.session;
 	};
 	const resolved = task.trim() === "" ? undefined : resolveTask(catalog.roles, task);
+	const editorRole: CatalogRole | undefined | null =
+		editing === undefined
+			? null
+			: editing.kind === "new"
+				? undefined
+				: (catalog.roles.find((item) => item.name === editing.name) ?? null);
 
 	return (
 		<div className={styles.app}>
@@ -208,6 +236,9 @@ function RolesApp() {
 						</span>
 					) : null}
 				</div>
+				<Button pending={false} data-new-role onClick={() => setEditing({ kind: "new" })}>
+					{t("newRole")}
+				</Button>
 			</header>
 			<div className={styles.tabs} data-roles-tabs>
 				{tabButton("all", t("all"), catalog.roles.length)}
@@ -215,6 +246,15 @@ function RolesApp() {
 				{tabButton("kind", t("kinds"), kinds.length)}
 				{tabButton("usage", t("usage"), stats?.total ?? 0)}
 			</div>
+			{editorRole === null ? null : (
+				<RoleEditor
+					key={editing?.kind === "role" ? editing.name : "new"}
+					models={models}
+					onCancel={() => setEditing(undefined)}
+					onSaved={saveCatalog}
+					role={editorRole}
+				/>
+			)}
 			{tab === "usage" ? (
 				<div className={styles.usage} data-usage-table>
 					<div className={styles.usageSummary}>
@@ -274,6 +314,7 @@ function RolesApp() {
 							<span className={styles.modelHead}>{t("model")}</span>
 							<span>{t("thinking")}</span>
 							<span className={styles.usesHead}>{t("uses")}</span>
+							<span />
 						</div>
 						{group.roles.length === 0 && <Text data-roles-empty>{t("noRoles")}</Text>}
 						{group.roles.map((role) => (
@@ -293,6 +334,14 @@ function RolesApp() {
 								<span className={styles.model}>{role.model ?? t("auto")}</span>
 								<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
 								<span className={styles.uses}>{usesOf(role.name)}</span>
+								<button
+									className={styles.edit}
+									data-role-edit={role.name}
+									onClick={() => setEditing({ kind: "role", name: role.name })}
+									type="button"
+								>
+									{t("edit")}
+								</button>
 							</div>
 						))}
 					</section>
@@ -384,6 +433,125 @@ function SessionUsageRow({
 				<span>{ago(row.lastUsedAt)}</span>
 			</div>
 		</div>
+	);
+}
+
+/** A role's model as the picker's choice: provider and model split at the first slash. */
+function choiceOfRole(role: CatalogRole): ModelChoice | null {
+	if (role.model === undefined) return null;
+	const slash = role.model.indexOf("/");
+	if (slash <= 0) return null;
+	const thinking = role.thinkingLevel === undefined || role.thinkingLevel === "auto" ? "medium" : role.thinkingLevel;
+	return {
+		provider: role.model.slice(0, slash) as ModelChoice["provider"],
+		model: role.model.slice(slash + 1) as ModelChoice["model"],
+		thinking: thinking as ModelChoice["thinking"],
+	};
+}
+
+/**
+ * The role editor: the person sets the model and thinking level a role routes to, or makes a new custom chat role.
+ * Saving edits \`~/.config/pi/roles/<name>.md\` (a bundled role is copied to the user layer first) through the
+ * plugin's model route.
+ */
+function RoleEditor({
+	role,
+	models,
+	onSaved,
+	onCancel,
+}: {
+	readonly role?: CatalogRole;
+	readonly models: readonly ProviderRows[] | undefined;
+	readonly onSaved: (catalog: Catalog) => void;
+	readonly onCancel: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const creating = role === undefined;
+	const [name, setName] = useState(role?.name ?? "");
+	const [description, setDescription] = useState(role?.description ?? "");
+	const [choice, setChoice] = useState<ModelChoice | null>(role === undefined ? null : choiceOfRole(role));
+	const [error, setError] = useState<string | undefined>();
+	const [busy, setBusy] = useState(false);
+
+	const save = async (): Promise<void> => {
+		setBusy(true);
+		setError(undefined);
+		try {
+			const payload = {
+				name: creating ? name.trim() : (role?.name ?? ""),
+				model: choice === null ? null : `${choice.provider}/${choice.model}`,
+				thinkingLevel: choice === null ? null : choice.thinking,
+				...(creating ? { create: true, description } : {}),
+			};
+			const response = await fetch(MODEL_PATH, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+			if (!response.ok) {
+				const raw = await response.text().catch(() => "");
+				let message = raw.trim() === "" ? `${response.status} ${response.statusText}` : raw;
+				try {
+					const parsed = JSON.parse(raw) as unknown;
+					if (typeof parsed === "object" && parsed !== null) {
+						const detail = Reflect.get(parsed, "message") ?? Reflect.get(parsed, "error");
+						if (typeof detail === "string") message = detail;
+					}
+				} catch {
+					// Not JSON: keep the text.
+				}
+				throw new Error(message);
+			}
+			onSaved((await response.json()) as Catalog);
+		} catch (reason) {
+			setError(reason instanceof Error ? reason.message : String(reason));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<section className={styles.editor} data-role-editor={creating ? "new" : role.name}>
+			<div className={styles.editorHead}>
+				<span className={styles.editorTitle}>{creating ? t("newRole") : `${t("edit")} ${role.name}`}</span>
+				<button className={styles.edit} onClick={onCancel} type="button">
+					{t("cancel")}
+				</button>
+			</div>
+			{creating ? (
+				<>
+					<label className={styles.field}>
+						<span>{t("name")}</span>
+						<input
+							className={styles.fieldInput}
+							onChange={(event) => setName(event.currentTarget.value)}
+							placeholder="hacker"
+							value={name}
+						/>
+					</label>
+					<label className={styles.field}>
+						<span>{t("description")}</span>
+						<input
+							className={styles.fieldInput}
+							onChange={(event) => setDescription(event.currentTarget.value)}
+							placeholder={t("newRoleHint")}
+							value={description}
+						/>
+					</label>
+				</>
+			) : (
+				<span className={styles.editorNote}>{role.description}</span>
+			)}
+			<div className={styles.editorPicker}>
+				<ModelPicker models={models} onChange={setChoice} onNone={() => setChoice(null)} value={choice} />
+			</div>
+			{error !== undefined ? <span className={styles.editorError}>{error}</span> : null}
+			<div className={styles.editorActions}>
+				<Button pending={busy} onClick={() => void save()}>
+					{t("save")}
+				</Button>
+			</div>
+		</section>
 	);
 }
 

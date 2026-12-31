@@ -135,6 +135,37 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 		const skill = readFileSync(dirs.PI_ROAM_ROLES_SKILL, "utf8");
 		assert.match(skill, /name: pi-roam-roles/);
 		assert.doesNotMatch(skill, /- \*\*reviewer\*\*/);
+
+		// Authoring: a new custom role and editing a model are written as files the roster reads back.
+		const created = catalog.createRole({
+			name: "hacker",
+			description: "Offensive security specialist.",
+			model: "acme/abliterated",
+			thinkingLevel: "high",
+		});
+		assert.equal(created.ok, true);
+		assert.ok(readFileSync(join(dirs.PI_ROAM_ROLES_DIR, "hacker.md"), "utf8").includes("model: acme/abliterated"));
+		assert.equal(catalog.createRole({ name: "hacker", description: "Again.", model: null }).ok, false);
+		assert.equal(catalog.createRole({ name: "Bad Name", description: "x", model: null }).ok, false);
+		assert.equal(catalog.createRole({ name: "empty", description: " ", model: null }).ok, false);
+		assert.equal(catalog.writeRoleModel("hacker", "not-a-model").ok, false);
+		assert.equal(catalog.writeRoleModel("hacker", "a/b", "bogus").ok, false);
+		assert.equal(catalog.writeRoleModel("missing-role", "a/b").ok, false);
+		assert.equal(catalog.writeRoleModel("hacker", "acme/other", "medium").ok, true);
+		assert.equal(catalog.writeRoleModel("hacker", null, null).ok, true);
+		// A role only the bundled layer has is copied to the user layer before its model is edited.
+		writeFileSync(
+			join(dirs.PI_ROAM_ROLES_DIR, "bundled", "scout.md"),
+			"---\nformat: 1\nname: scout\ndescription: Bundled scout.\n---\nScout body.\n",
+		);
+		assert.equal(catalog.writeRoleModel("scout", "acme/scout", "low").ok, true);
+		assert.ok(readFileSync(join(dirs.PI_ROAM_ROLES_DIR, "scout.md"), "utf8").includes("model: acme/scout"));
+		catalog.refresh();
+		const authored = catalog.readCatalog();
+		assert.equal(authored.roles.find((role) => role.name === "hacker")?.model, undefined);
+		assert.equal(authored.roles.find((role) => role.name === "hacker")?.description, "Offensive security specialist.");
+		assert.equal(authored.roles.find((role) => role.name === "scout")?.model, "acme/scout");
+		assert.equal(authored.roles.find((role) => role.name === "scout")?.thinkingLevel, "low");
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

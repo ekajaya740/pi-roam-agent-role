@@ -5,6 +5,7 @@ import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 import {
 	clearUsage,
+	createRole,
 	disabledNames,
 	installBundled,
 	paths,
@@ -13,8 +14,9 @@ import {
 	refresh,
 	usageSummary,
 	writeDisabled,
+	writeRoleModel,
 } from "./catalog.ts";
-import { CATALOG_PATH, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
+import { CATALOG_PATH, MODEL_PATH, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { rolePlugin } from "./plugin.ts";
 
 /** The catalog as the route sends it: JSON, not the readonly shape the file model keeps. */
@@ -50,6 +52,39 @@ export default defineFacet((host) => {
 						if (disabled) names.add(name);
 						else names.delete(name);
 						writeDisabled([...names]);
+						refresh();
+						return { kind: "json", value: readCatalog() as unknown as Json };
+					},
+				},
+				[`POST ${MODEL_PATH}`]: {
+					public: true,
+					handler: async (request) => {
+						const body = await sameOriginJson(request);
+						if ("kind" in body) return body;
+						const name = body.value.name;
+						if (typeof name !== "string" || name.trim() === "")
+							return { kind: "error", status: 400, message: "name is required" };
+						const rawModel = body.value.model;
+						const creating = body.value.create === true;
+						if (rawModel !== null && typeof rawModel !== "string")
+							return { kind: "error", status: 400, message: "model must be provider/model or null" };
+						if (rawModel === undefined && !creating)
+							return { kind: "error", status: 400, message: "model is required (provider/model or null)" };
+						const rawThinking = body.value.thinkingLevel;
+						if (rawThinking !== undefined && rawThinking !== null && typeof rawThinking !== "string")
+							return { kind: "error", status: 400, message: "thinkingLevel must be a string or null" };
+						const model = typeof rawModel === "string" ? rawModel.trim() : null;
+						const thinkingLevel =
+							typeof rawThinking === "string" ? rawThinking : rawThinking === null ? null : undefined;
+						const result = creating
+							? createRole({
+									name,
+									description: typeof body.value.description === "string" ? body.value.description : "",
+									model,
+									thinkingLevel,
+								})
+							: writeRoleModel(name, model, thinkingLevel);
+						if (!result.ok) return { kind: "error", status: 400, message: result.error };
 						refresh();
 						return { kind: "json", value: readCatalog() as unknown as Json };
 					},

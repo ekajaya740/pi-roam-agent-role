@@ -3,7 +3,10 @@
 omp's model roles for Pi Roam: named routing slots for chat turns, subagents and specialized work.
 
 The Role stats page lists the roles omp knows: **All 16**, **Chat 11**, **Kinds 5**, each with its model and thinking
-level, a task lookup, the on/off switches and the usage statistics. It is its own app: open it from the **Role stats**
+level, a task lookup, the on/off switches and the usage statistics. **Edit** on a role (or **New role**) opens the
+editor where a person sets the model and thinking level the role routes to — picked from the models offered here, or
+**No model** for auto — and writes `~/.config/pi/roles/<name>.md` (a bundled role is copied to the user layer first).
+This is the one place model routing is set: other plugins, like Roster, only name roles. It is its own app: open it from the **Role stats**
 tile on Home or the command menu's **Role stats…** command (found by "stats", "statistics", "roles" and "usage").
 
 Roles are routing slots, used on demand: the agent asks `role_for_task` which role a task uses and spawns a subagent

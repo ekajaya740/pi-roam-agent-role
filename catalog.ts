@@ -382,6 +382,16 @@ export function modifiedAt(path: string): number {
 }
 /** A role's name as its file names it: a kebab-case slug. */
 const ROLE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"]);
+
+/** Checks the model and thinking level before they reach a role file: null clears, undefined leaves. */
+function routeErrors(model: string | null, thinkingLevel: string | null | undefined): string | undefined {
+	if (model !== null && (model.trim() === "" || !model.includes("/")))
+		return "model must be provider/model, or null for auto";
+	if (thinkingLevel !== undefined && thinkingLevel !== null && !THINKING_LEVELS.has(thinkingLevel))
+		return "thinkingLevel must be off, minimal, low, medium, high, xhigh, max or auto";
+	return undefined;
+}
 
 /**
  * Sets (or clears, with null) fields of role `name`'s frontmatter in the user layer, `roles/<name>.md`. A role only
@@ -394,6 +404,8 @@ export function writeRoleModel(
 	thinkingLevel?: string | null,
 ): { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: string } {
 	if (!ROLE_NAME.test(name)) return { ok: false, error: "name must be a kebab-case slug" };
+	const invalid = routeErrors(model, thinkingLevel);
+	if (invalid !== undefined) return { ok: false, error: invalid };
 	const userPath = join(paths.root, `${name}.md`);
 	const bundledPath = join(paths.root, "bundled", `${name}.md`);
 	const source = existsSync(userPath) ? userPath : existsSync(bundledPath) ? bundledPath : undefined;
@@ -404,6 +416,36 @@ export function writeRoleModel(
 	if (edited === undefined) return { ok: false, error: `${name}.md has no frontmatter` };
 	mkdirSync(paths.root, { recursive: true });
 	atomicWrite(userPath, edited);
+	return { ok: true, path: userPath };
+}
+
+/**
+ * Makes a new user role in `roles/<name>.md`: a chat role with a description and, optionally, its model and thinking
+ * level. Refuses a name a role already uses (edit that one instead).
+ */
+export function createRole(input: {
+	readonly name: string;
+	readonly description: string;
+	readonly model: string | null;
+	readonly thinkingLevel?: string | null;
+}): { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: string } {
+	const name = input.name.trim().toLowerCase();
+	if (!ROLE_NAME.test(name)) return { ok: false, error: "name must be a kebab-case slug" };
+	const description = input.description.trim();
+	if (description === "") return { ok: false, error: "description is required" };
+	const invalid = routeErrors(input.model, input.thinkingLevel);
+	if (invalid !== undefined) return { ok: false, error: invalid };
+	const userPath = join(paths.root, `${name}.md`);
+	const bundledPath = join(paths.root, "bundled", `${name}.md`);
+	if (existsSync(userPath) || existsSync(bundledPath))
+		return { ok: false, error: `role ${name} already exists; edit it instead` };
+	const lines = ["---", "format: 1", "kind: chat", `name: ${name}`, `description: ${description}`];
+	if (input.model !== null) lines.push(`model: ${input.model.trim()}`);
+	if (input.thinkingLevel !== undefined && input.thinkingLevel !== null)
+		lines.push(`thinkingLevel: ${input.thinkingLevel}`);
+	lines.push("---", "");
+	mkdirSync(paths.root, { recursive: true });
+	atomicWrite(userPath, lines.join("\n"));
 	return { ok: true, path: userPath };
 }
 

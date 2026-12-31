@@ -71,7 +71,7 @@
 .groupHead,
 .row {
 	display: grid;
-	grid-template-columns: minmax(120px, 1.1fr) minmax(180px, 1.5fr) 84px 56px;
+	grid-template-columns: minmax(120px, 1.1fr) minmax(180px, 1.5fr) 84px 56px 52px;
 	gap: 16px;
 	align-items: center;
 }
@@ -129,6 +129,70 @@
 }
 .off {
 	opacity: 0.45;
+}
+.edit {
+	font: inherit;
+	font-size: 0.86em;
+	color: var(--semantic-color-text-secondary);
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+	justify-self: end;
+}
+.edit:hover {
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+}
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 12px 0 4px;
+	padding: 14px;
+	max-width: 560px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+}
+.editorHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.editorTitle {
+	font-weight: 600;
+}
+.editorNote {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.9em;
+}
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 0.9em;
+}
+.fieldInput {
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	padding: 5px 8px;
+}
+.editorPicker {
+	padding: 4px 0;
+}
+.editorError {
+	color: var(--semantic-color-text-danger, #c0392b);
+	font-size: 0.9em;
+}
+.editorActions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
 }
 .usage {
 	display: flex;
