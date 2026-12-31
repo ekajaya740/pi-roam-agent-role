@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.10.0]
+
+### Changed
+
+- The composer's Models hub is a 420px popover above the model chip (a bottom sheet on a phone) with two views.
+  **Models** (default): search, a **Thinking** control for the current model, the offered models grouped by provider
+  (current provider and model first, the current one checked); a press picks the model and closes; each model lists the
+  roles that route to it. **Roles**: the catalog read-only — rows expand in place to show the description and the
+  model's context, price and reasoning. The three-pane layout, sidebar, detail column, role chips, facts footer and
+  Use model button are gone, and thinking can be changed again.
+- Keyboard and pointer: dialog semantics, focus moves to the search field and returns to the chip, Tab stays inside,
+  arrow keys move through the rows, Escape, the × and a click outside close it; focus rings, press feedback and hover
+  only on hover-capable devices; the panel uses the page's theme tokens, model ids wrap instead of ellipsizing, and
+  the phone sheet has larger targets.
+
 ## [0.9.1]
 
 ### Fixed

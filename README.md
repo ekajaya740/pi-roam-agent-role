@@ -70,18 +70,19 @@ there.
 ## Composer hub
 
 For a session, the plugin replaces the built-in model and thinking pickers with one **model chip** naming the model
-in use; pressing it opens omp's Models hub. Its sidebar switches between **Roles**, **All models** and each provider.
-The **Roles** view lists the roles — All/Chat/Kinds tabs, annotations, cycle chips, model and thinking level — with a
-detail column showing the selected role's model facts. Roles are read-only here: there is no **Use role** button,
-because a role is used on demand by the tools (a subagent spawned at it), never applied to a conversation. The
-**All models** and provider views list the offered models with their facts, and **Use model** writes that model to
-the conversation (keeping the current thinking level on the same model, otherwise `medium` for a reasoning model and
-`off` for one that does not reason). The **Role stats…** button opens the Role stats page.
+in use; pressing it opens the **Models** popover (a bottom sheet on a phone). It has two views:
 
-**`/model`** typed in the composer opens the same hub: the plugin adds `model` to the composer's `/` completion list,
-and Enter on a draft of exactly `/model` clears the draft and opens the hub instead of sending the words to the
-agent. The command menu's **Model…** command (Cmd+K, found by `/model` and "change role"; default key **Alt+M**) does
-the same from anywhere in the composer.
+- **Models** (default): a search field, the thinking levels of the current model (a press sets the level at once),
+  and the offered models grouped by provider (the current provider and model first, the current one checked). A
+  press picks the model for the conversation and closes the popover; each model lists the roles that route to it.
+- **Roles**: the catalog read-only, chat and kind roles with model and thinking level; a row expands in place to
+  show its description and the model's context, price and reasoning. Roles are not applied to a conversation here:
+  they are used on demand by the tools (a subagent spawned at a role).
+
+The popover opens above the chip, closes on Escape, a click outside or the ×, moves focus to the search field (arrow
+keys move through the rows, Tab stays inside) and returns focus to the chip. Its **Role stats…** link opens the Role
+stats page. **`/model`** typed in the composer opens it too, and the command menu's **Model…** command (Cmd+K, found
+by `/model` and "change role"; default key **Alt+M**) does the same from anywhere in the composer.
 
 ## How roles are used
 
