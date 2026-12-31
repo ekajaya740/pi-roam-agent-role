@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.11.0]
+
+### Changed
+
+- The Models hub is the three-pane dialog again (sidebar Roles / All models / providers, All/Chat/Kinds tabs, detail
+  column) instead of the popover and phone sheet from 0.10; only its UI and UX changed: theme tokens, focus rings,
+  hover only on hover-capable devices, press feedback, an open animation honouring reduced motion, wrapped model ids,
+  tabular numbers, and dialog semantics (focus moves to the search field and returns to the chip, Tab stays inside,
+  arrow keys move through the rows, Escape, Close, the phone × and a click outside close it). The phone layout keeps
+  its full-screen hub and footer, so Role stats… stays reachable there.
+- Clicking a role in the Roles view applies it: it becomes the conversation's role and writes its model and thinking
+  level to the conversation (kind roles stay read-only, used on demand by their tools). Hovering or focusing a row
+  previews its facts in the detail pane.
+- Clicking a model in All models or a provider picks it and changes the conversation's role to the one routing to that
+  model and thinking level (remembered per conversation), so a direct model change updates the role too. The acting
+  role is checked in the list.
+- The "Cleared roles fall back to auto-selection" hint and the "Source: configured" fact are gone; the search
+  placeholder follows the view.
+
 ## [0.10.1]
 
 ### Fixed

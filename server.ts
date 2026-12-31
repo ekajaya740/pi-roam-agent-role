@@ -13,8 +13,9 @@ import {
 	refresh,
 	usageSummary,
 	writeDisabled,
+	writeRoleModel,
 } from "./catalog.ts";
-import { CATALOG_PATH, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
+import { CATALOG_PATH, MODEL_PATH, STATS_PATH, TOGGLE_PATH } from "./contract.ts";
 import { rolePlugin } from "./plugin.ts";
 
 /** The catalog as the route sends it: JSON, not the readonly shape the file model keeps. */
@@ -50,6 +51,35 @@ export default defineFacet((host) => {
 						if (disabled) names.add(name);
 						else names.delete(name);
 						writeDisabled([...names]);
+						refresh();
+						return { kind: "json", value: readCatalog() as unknown as Json };
+					},
+				},
+				[`POST ${MODEL_PATH}`]: {
+					public: true,
+					handler: async (request) => {
+						const body = await sameOriginJson(request);
+						if ("kind" in body) return body;
+						const name = body.value.name;
+						if (typeof name !== "string" || name === "")
+							return { kind: "error", status: 400, message: "name is required" };
+						const rawModel = body.value.model;
+						if (rawModel !== null && typeof rawModel !== "string")
+							return { kind: "error", status: 400, message: "model must be provider/model or null" };
+						if (rawModel !== null && (rawModel.includes("/") === false || /\s/.test(rawModel)))
+							return { kind: "error", status: 400, message: "model must be provider/model" };
+						const rawThinking = body.value.thinkingLevel;
+						if (rawThinking !== undefined && rawThinking !== null && typeof rawThinking !== "string")
+							return { kind: "error", status: 400, message: "thinkingLevel must be a string or null" };
+						// Omitted: the role keeps its thinking level. null or "": the field is removed (auto).
+						const thinkingLevel =
+							rawThinking === undefined
+								? undefined
+								: rawThinking === null || rawThinking === ""
+									? null
+									: rawThinking;
+						const result = writeRoleModel(name, rawModel, thinkingLevel);
+						if (!result.ok) return { kind: "error", status: 400, message: result.error };
 						refresh();
 						return { kind: "json", value: readCatalog() as unknown as Json };
 					},
