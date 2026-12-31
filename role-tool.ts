@@ -14,6 +14,7 @@ import {
 	providerId,
 	type Route,
 	thinkingOf,
+	thinkingOn,
 } from "./route.ts";
 import { resolveTask } from "./tasks.ts";
 
@@ -42,6 +43,15 @@ const Args = obj({
 	task: opt(str({ max: 200 })),
 });
 
+/** The thinking level a role runs at on its model: clamped to the levels that model offers (max on DeepSeek for xhigh). */
+export function roleThinking(role: CatalogRole, models: ModelsLike): string {
+	if (role.model === undefined) return thinkingOf(role.thinkingLevel);
+	const parsed = parseSelector(role.model);
+	if (parsed === undefined) return thinkingOf(role.thinkingLevel);
+	const provider = providerId(parsed, models) ?? parsed.named;
+	return thinkingOn(provider, parsed.modelId, role.thinkingLevel, models);
+}
+
 /** One role's route: its model and thinking level, checked against the session's providers. */
 export function describeRole(role: CatalogRole, models: ModelsLike): RoleRoute {
 	const type = modelTypeOf(role);
@@ -51,7 +61,7 @@ export function describeRole(role: CatalogRole, models: ModelsLike): RoleRoute {
 		kind: role.kind,
 		description: role.description,
 		model: role.model ?? null,
-		thinking: thinkingOf(role.thinkingLevel),
+		thinking: roleThinking(role, models),
 		fallbackModel: role.fallbackModel ?? null,
 		route: role.model === undefined ? null : checkModel(role.model, role.thinkingLevel, type, models),
 		fallback:
@@ -67,6 +77,7 @@ export function rolesUsing(
 	current: CurrentModel | undefined,
 ): string[] {
 	if (current === undefined) return [];
+	const currentThinking = thinkingOn(current.provider, current.model, current.thinking, models);
 	return roles
 		.filter((role) => {
 			if (!role.enabled || role.model === undefined) return false;
@@ -76,7 +87,7 @@ export function rolesUsing(
 			return (
 				provider === current.provider &&
 				parsed.modelId === current.model &&
-				thinkingOf(role.thinkingLevel) === current.thinking
+				thinkingOn(provider, parsed.modelId, role.thinkingLevel, models) === currentThinking
 			);
 		})
 		.map((role) => role.name);
@@ -117,7 +128,7 @@ export function taskAnswer(catalog: Catalog, task: string, models: ModelsLike, c
 				match: candidate.basis,
 				enabled: candidate.role.enabled,
 				model: candidate.role.model ?? null,
-				thinking: thinkingOf(candidate.role.thinkingLevel),
+				thinking: roleThinking(candidate.role, models),
 				description: candidate.role.description,
 			})),
 			current: here,
@@ -156,15 +167,15 @@ export function roleForTask() {
 		execute: async (args, api: ToolExecutionApi, context: Context) => {
 			const catalog = readCatalog();
 			const agent = await api.agent(context);
+			const models = api.models as unknown as ModelsLike;
 			const current: CurrentModel | undefined =
 				agent.model === undefined
 					? undefined
 					: {
 							provider: agent.model.provider,
 							model: agent.model.modelId,
-							thinking: agent.thinkingLevel,
+							thinking: thinkingOn(agent.model.provider, agent.model.modelId, agent.thinkingLevel, models),
 						};
-			const models = api.models as unknown as ModelsLike;
 			const task = args.task?.trim() ?? "";
 			const answer = task === "" ? listAnswer(catalog, models, current) : taskAnswer(catalog, task, models, current);
 			return answered(answer as never);

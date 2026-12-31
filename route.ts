@@ -39,6 +39,55 @@ export function thinkingOf(level: string | undefined): string {
 	return level === undefined || level === "auto" ? "medium" : level;
 }
 
+/** Pi's thinking levels, lowest to highest. */
+const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * The levels a pi-ai model offers, from its definition (`getSupportedThinkingLevels`' rule): `xhigh` and `max` only
+ * when `thinkingLevelMap` maps them, `off` alone for a model that does not reason, undefined for a model this Models
+ * cannot look up or one without its own boolean `reasoning`.
+ */
+function offeredLevels(model: unknown): readonly string[] | undefined {
+	if (typeof model !== "object" || model === null) return undefined;
+	const definition = model as { readonly reasoning?: unknown; readonly thinkingLevelMap?: unknown };
+	if (typeof definition.reasoning !== "boolean") return undefined;
+	if (!definition.reasoning) return ["off"];
+	const map: Record<string, unknown> =
+		typeof definition.thinkingLevelMap === "object" && definition.thinkingLevelMap !== null
+			? (definition.thinkingLevelMap as Record<string, unknown>)
+			: {};
+	return THINKING_LEVELS.filter((level) => {
+		const mapped = map[level];
+		if (mapped === null) return false;
+		if (level === "xhigh" || level === "max") return mapped !== undefined;
+		return true;
+	});
+}
+
+/**
+ * The level a model runs at when asked for `level`: that one where the model offers it, else the next higher offered,
+ * else the nearest lower offered (pi-ai's `clampThinkingLevel`); `level` as asked when the model's levels are unknown.
+ */
+export function clampThinking(level: string, offered: readonly string[] | undefined): string {
+	if (offered === undefined || offered.length === 0 || offered.includes(level)) return level;
+	const asked = THINKING_LEVELS.indexOf(level as (typeof THINKING_LEVELS)[number]);
+	if (asked < 0) return level;
+	for (let i = asked; i < THINKING_LEVELS.length; i++) {
+		const candidate = THINKING_LEVELS[i];
+		if (candidate !== undefined && offered.includes(candidate)) return candidate;
+	}
+	for (let i = asked - 1; i >= 0; i--) {
+		const candidate = THINKING_LEVELS[i];
+		if (candidate !== undefined && offered.includes(candidate)) return candidate;
+	}
+	return offered[0] ?? level;
+}
+
+/** The thinking level a provider's model runs at for an asked level: clamped to the levels that model offers. */
+export function thinkingOn(provider: string, modelId: string, level: string | undefined, models: ModelsLike): string {
+	return clampThinking(thinkingOf(level), offeredLevels(models.getModel?.(provider, modelId)));
+}
+
 /** The one id in `ids`, else undefined. */
 function unambiguous(ids: readonly string[]): string | undefined {
 	const unique = [...new Set(ids)];
@@ -73,10 +122,11 @@ export function choice(
 } {
 	const parsed = parseSelector(selector);
 	if (parsed === undefined) throw new Error(`model must be provider/model: ${selector}`);
+	const provider = providerId(parsed, models) ?? parsed.named;
 	return {
-		provider: providerId(parsed, models) ?? parsed.named,
+		provider,
 		model: parsed.modelId,
-		thinking: thinkingOf(thinking),
+		thinking: thinkingOn(provider, parsed.modelId, thinking, models),
 	};
 }
 
@@ -106,7 +156,7 @@ export function checkModel(
 		};
 	}
 	const provider = providerId(parsed, models) ?? parsed.named;
-	const level = thinkingOf(thinking);
+	const level = thinkingOn(provider, parsed.modelId, thinking, models);
 	const route = { provider, model: parsed.modelId, thinking: level };
 	if (type === undefined) {
 		return {

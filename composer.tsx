@@ -74,9 +74,70 @@ function ModelSource({ query, where, report }: TextSourceProps) {
 	return null;
 }
 
+/** Pi's thinking levels, lowest to highest: the order a level clamps in. */
+const THINKING_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * The level a model runs at when asked for `level`: that one where the model offers it, else the next higher offered,
+ * else the nearest lower offered (pi-ai's `clampThinkingLevel`); `level` as asked when the model's levels are unknown.
+ */
+function clampThinking(
+	level: ModelChoice["thinking"],
+	offered: readonly ModelChoice["thinking"][] | undefined,
+): ModelChoice["thinking"] {
+	if (offered === undefined || offered.length === 0 || offered.includes(level)) return level;
+	const asked = THINKING_ORDER.indexOf(level);
+	if (asked < 0) return level;
+	for (let i = asked; i < THINKING_ORDER.length; i++) {
+		const candidate = THINKING_ORDER[i];
+		if (candidate !== undefined && offered.includes(candidate)) return candidate;
+	}
+	for (let i = asked - 1; i >= 0; i--) {
+		const candidate = THINKING_ORDER[i];
+		if (candidate !== undefined && offered.includes(candidate)) return candidate;
+	}
+	return offered[0] ?? level;
+}
+
+/** The offered model a choice names, when this session offers it. */
+function modelOfChoice(choice: ModelChoice, rows: Rows | undefined): ModelInfo | undefined {
+	const row = rows?.find((item) => item.provider === choice.provider || item.name === choice.provider);
+	return row?.models.find((item) => item.model === choice.model);
+}
+
+/** The offered model a role routes to, when this session offers it. */
+function offeredForRole(
+	role: Role,
+	rows: Rows | undefined,
+): { readonly row: Rows[number]; readonly model: ModelInfo } | undefined {
+	if (role.model === undefined || rows === undefined) return undefined;
+	const slash = role.model.indexOf("/");
+	if (slash <= 0) return undefined;
+	const provider = role.model.slice(0, slash);
+	const modelId = role.model.slice(slash + 1);
+	const row = rows.find((item) => item.provider === provider || item.name === provider);
+	const model = row?.models.find((item) => item.model === modelId);
+	return row === undefined || model === undefined ? undefined : { row, model };
+}
+
+/** The thinking level a role runs at on its model: its written level clamped to the levels that model offers; `auto` stays. */
+function roleThinking(role: Role, rows: Rows | undefined): string {
+	const raw = role.thinkingLevel;
+	if (raw === undefined || raw === "auto") return "auto";
+	const found = offeredForRole(role, rows);
+	if (found === undefined) return raw;
+	return clampThinking(raw as ModelChoice["thinking"], found.model.thinkingLevels);
+}
+
+/** The thinking level a conversation's model choice runs at on its model: clamped to what that model offers. */
+function thinkingOfChoice(model: ModelChoice, rows: Rows | undefined): ModelChoice["thinking"] {
+	return clampThinking(model.thinking, modelOfChoice(model, rows)?.thinkingLevels);
+}
+
 /** The roles whose model and thinking level are `model`'s: what a model in effect routes to. */
 function rolesOfModel(roles: readonly Role[], rows: Rows | undefined, model: ModelChoice | null | undefined): string[] {
 	if (model === null || model === undefined) return [];
+	const thinking = thinkingOfChoice(model, rows);
 	const matched: string[] = [];
 	for (const role of roles) {
 		const target = choice(role, rows);
@@ -84,7 +145,7 @@ function rolesOfModel(roles: readonly Role[], rows: Rows | undefined, model: Mod
 			target !== undefined &&
 			target.provider === model.provider &&
 			target.model === model.model &&
-			target.thinking === model.thinking
+			target.thinking === thinking
 		)
 			matched.push(role.name);
 	}
@@ -139,19 +200,14 @@ export function RoleFooter(props: ComposerFooterViewProps) {
 	return <props.BuiltIn {...props} pickers={null} />;
 }
 
-/** The role's model choice among the models this session offers. */
+/** The role's model choice among the models this session offers, its thinking clamped to the levels that model offers. */
 function choice(role: Role, rows: Rows | undefined): ModelChoice | undefined {
-	if (role.model === undefined || rows === undefined) return undefined;
-	const slash = role.model.indexOf("/");
-	if (slash <= 0) return undefined;
-	const provider = role.model.slice(0, slash);
-	const model = role.model.slice(slash + 1);
-	const row = rows.find((item) => item.provider === provider || item.name === provider);
-	if (row === undefined || !row.models.some((item) => item.model === model)) return undefined;
+	const found = offeredForRole(role, rows);
+	if (found === undefined) return undefined;
 	return {
-		provider: row.provider as ModelChoice["provider"],
-		model: model as ModelChoice["model"],
-		thinking: thinkingOf(role.thinkingLevel),
+		provider: found.row.provider as ModelChoice["provider"],
+		model: found.model.model as ModelChoice["model"],
+		thinking: clampThinking(thinkingOf(role.thinkingLevel), found.model.thinkingLevels),
 	};
 }
 
@@ -172,13 +228,14 @@ function thinkingFor(model: ModelInfo): ModelChoice["thinking"] {
 /** The role a choice routes to, by model and thinking level. */
 function roleOf(roles: readonly Role[], model: ModelChoice | null | undefined, rows: Rows | undefined): string {
 	if (model === null || model === undefined) return "";
+	const thinking = thinkingOfChoice(model, rows);
 	for (const role of roles) {
 		const target = choice(role, rows);
 		if (
 			target !== undefined &&
 			target.provider === model.provider &&
 			target.model === model.model &&
-			target.thinking === model.thinking
+			target.thinking === thinking
 		)
 			return role.name;
 	}
@@ -277,7 +334,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			current !== undefined &&
 			target.provider === current.provider &&
 			target.model === current.model &&
-			target.thinking === current.thinking
+			target.thinking === thinkingOfChoice(current, rows)
 		);
 	};
 	// Several roles share a model and level; remember the one picked so Vision does not snap back to smol.
@@ -354,9 +411,8 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		if (role.kind !== "chat") return;
 		const target = choice(role, rows);
 		if (target === undefined) return;
-		const model = { ...target, thinking: thinkingOf(role.thinkingLevel) };
 		remember(role.name);
-		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
+		action.run((ctx) => configure.setModel({ conversation, model: target }, ctx));
 	};
 
 	const pickModel = (row: Rows[number], model: ModelInfo) => {
@@ -612,7 +668,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 																	)}
 																</span>
 																<span className={styles.model}>{route(role)}</span>
-																<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+																<span className={styles.thinking}>{roleThinking(role, rows)}</span>
 																<span className={styles.desc}>{role.description}</span>
 															</button>
 														);
@@ -724,7 +780,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 														current !== undefined &&
 														current.provider === shownModel.row.provider &&
 														current.model === shownModel.model.model
-														? current.thinking
+														? clampThinking(current.thinking, shownModel.model.thinkingLevels)
 														: thinkingFor(shownModel.model)
 													: "off"
 											}
@@ -801,7 +857,7 @@ function choiceKey(choice: ModelChoice | null): string {
 
 /** A model choice as a role file writes it: the provider's name when it is one of the offered rows, else its id. */
 function roleModelText(choice: ModelChoice, models: Rows | undefined): string {
-	const row = models?.find((item) => item.provider === choice.provider);
+	const row = models?.find((item) => item.provider === choice.provider || item.name === choice.provider);
 	return `${row?.name ?? choice.provider}/${choice.model}`;
 }
 
@@ -845,7 +901,10 @@ function RoleDetail({
 				body: JSON.stringify({
 					name: role.name,
 					model: choice === null ? null : roleModelText(choice, models),
-					thinkingLevel: choice === null ? null : choice.thinking,
+					thinkingLevel:
+						choice === null
+							? null
+							: clampThinking(choice.thinking, modelOfChoice(choice, models)?.thinkingLevels),
 				}),
 			});
 			if (!response.ok) {
@@ -883,6 +942,13 @@ function RoleDetail({
 				<span>{role.kind === "chat" ? "Chat role" : "Kind role"}</span>
 				{role.cycle === undefined ? null : <span>{`cycle ${role.cycle}`}</span>}
 			</div>
+			{role.thinkingLevel === undefined ||
+			role.thinkingLevel === "auto" ||
+			roleThinking(role, models) === role.thinkingLevel ? null : (
+				<div className={styles.editorNote}>
+					{`Runs at ${roleThinking(role, models)} on this model (role file says ${role.thinkingLevel}).`}
+				</div>
+			)}
 			<div className={styles.editorLabel}>Model and thinking</div>
 			<ModelPicker
 				models={models as unknown as readonly ProviderRows[] | undefined}

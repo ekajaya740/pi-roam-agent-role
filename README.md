@@ -166,3 +166,11 @@ npm test
 `npm run check` runs TypeScript, Biome and `pi-roam plugin check`.
 
 See [CREDITS.md](./CREDITS.md).
+
+## Thinking levels
+
+Pi orders thinking levels `off < minimal < low < medium < high < xhigh < max` and clamps an ask to the levels a model
+offers: the ask itself where offered, else the next higher offered, else the nearest lower offered. Roles follow the same
+rule — a role written `xhigh` runs at `max` on a DeepSeek-style model (whose top is `max`), and `max` runs at `xhigh`
+on a model that names its top `xhigh`. The hub, `role_for_task`, `role_spawn_with_fallback` and the role editor all
+use that clamped level; role files keep whatever you wrote, and the role detail notes when it differs.

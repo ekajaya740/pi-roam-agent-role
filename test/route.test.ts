@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkModel, choice, type ModelsLike, modelTypeOf } from "../route.ts";
+import { checkModel, choice, type ModelsLike, modelTypeOf, thinkingOn } from "../route.ts";
 
 const models: ModelsLike = {
 	getProvider: (id) => (id === "acme-uuid" ? { id: "acme-uuid" } : undefined),
@@ -46,4 +46,33 @@ test("a selector that is not provider/model is refused by choice and flagged by 
 	const broken = checkModel("no-slash", undefined, "chat", models);
 	assert.equal(broken.available, false);
 	assert.match(String(broken.note), /provider\/model/);
+});
+
+test("xhigh and max clamp to the top level each model offers", () => {
+	// A DeepSeek-style model offers `max` (not `xhigh`); a model whose top is `xhigh` offers no `max`.
+	const thinkingModels: ModelsLike = {
+		getProvider: (id) => (id === "deep" || id === "anth" ? { id } : undefined),
+		getProviders: () => [
+			{ id: "deep", name: "deep" },
+			{ id: "anth", name: "anth" },
+		],
+		getModels: () => [
+			{ id: "d-max", provider: "deep" },
+			{ id: "a-x", provider: "anth" },
+		],
+		getModel: (provider, id) =>
+			provider === "deep" && id === "d-max"
+				? { id, reasoning: true, thinkingLevelMap: { max: "max" } }
+				: provider === "anth" && id === "a-x"
+					? { id, reasoning: true, thinkingLevelMap: { xhigh: "xhigh" } }
+					: undefined,
+	};
+	assert.equal(thinkingOn("deep", "d-max", "xhigh", thinkingModels), "max");
+	assert.equal(thinkingOn("deep", "d-max", "max", thinkingModels), "max");
+	assert.equal(thinkingOn("anth", "a-x", "max", thinkingModels), "xhigh");
+	assert.equal(thinkingOn("anth", "a-x", "xhigh", thinkingModels), "xhigh");
+	assert.equal(thinkingOn("deep", "d-max", "low", thinkingModels), "low");
+	assert.equal(thinkingOn("deep", "unknown", "xhigh", thinkingModels), "xhigh");
+	assert.equal(checkModel("deep/d-max", "xhigh", "chat", thinkingModels).thinking, "max");
+	assert.equal(choice("anth/a-x", "max", thinkingModels).thinking, "xhigh");
 });

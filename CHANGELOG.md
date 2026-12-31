@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.1]
+
+### Fixed
+
+- Thinking levels are resolved against the model a role routes to, as Pi clamps them: a role written `xhigh` (or `max`)
+  runs at the model's top tier — `max` on DeepSeek-style models, `xhigh` on models that name it so. The hub's role
+  rows and detail, `role_for_task`, `role_spawn_with_fallback` and saving from the role editor all use that level,
+  and a role matches a conversation at either name. The role detail notes when the role file's level differs.
+
 ## [0.13.0]
 
 ### Changed
