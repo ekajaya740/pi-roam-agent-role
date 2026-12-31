@@ -163,7 +163,10 @@ test("the catalog layers user over bundled and honors the disabled list", async 
 		catalog.refresh();
 		const authored = catalog.readCatalog();
 		assert.equal(authored.roles.find((role) => role.name === "hacker")?.model, undefined);
-		assert.equal(authored.roles.find((role) => role.name === "hacker")?.description, "Offensive security specialist.");
+		assert.equal(
+			authored.roles.find((role) => role.name === "hacker")?.description,
+			"Offensive security specialist.",
+		);
 		assert.equal(authored.roles.find((role) => role.name === "scout")?.model, "acme/scout");
 		assert.equal(authored.roles.find((role) => role.name === "scout")?.thinkingLevel, "low");
 	} finally {
