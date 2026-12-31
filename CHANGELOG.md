@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.3]
+
+### Fixed
+
+- The Models hub is an Elanor modal (Base UI dialog) again instead of a hand-made overlay, so the model and thinking
+  pickers opened from the role editor paint above the hub instead of being covered by it; the modal also gets the
+  platform's focus trap and focus return for free.
+
 ## [0.12.2]
 
 ### Changed

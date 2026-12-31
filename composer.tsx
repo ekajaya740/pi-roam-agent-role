@@ -1,5 +1,7 @@
 // omp's role hub in the composer: the model/thinking switchers become one Role trigger that opens the Roles view.
 // Picking a role writes its model choice to the conversation through the session agent's Configure.
+
+import { Modal } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
@@ -25,7 +27,6 @@ import {
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { CATALOG_PATH, MODEL_PATH, RoleApp, STATS_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
@@ -263,7 +264,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const trigger = useRef<HTMLButtonElement | null>(null);
 	const hubRef = useRef<HTMLDivElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
-	const wasOpen = useRef(false);
 	// The model this composer last recorded a use for: a change to another one is a use made outside the hub too.
 	const recorded = useRef<string>("");
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
@@ -274,42 +274,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			setPicked(undefined);
 		}
 	}, [key]);
-
-	useEffect(() => {
-		if (!open) return;
-		const close = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setOpen(false);
-		};
-		window.addEventListener("keydown", close);
-		return () => window.removeEventListener("keydown", close);
-	}, [open]);
-
-	// A click outside the dialog closes it; the chip's own click is its trigger.
-	useEffect(() => {
-		if (!open) return;
-		const onDown = (event: MouseEvent) => {
-			const target = event.target;
-			if (!(target instanceof Node)) return;
-			if (hubRef.current?.contains(target) === true) return;
-			if (trigger.current?.contains(target) === true) return;
-			setOpen(false);
-		};
-		document.addEventListener("mousedown", onDown);
-		return () => document.removeEventListener("mousedown", onDown);
-	}, [open]);
-
-	// Focus moves to the search field while the dialog is open, and returns to the chip when it closes.
-	useEffect(() => {
-		if (open) {
-			wasOpen.current = true;
-			searchRef.current?.focus();
-			return;
-		}
-		if (wasOpen.current) {
-			wasOpen.current = false;
-			trigger.current?.focus();
-		}
-	}, [open]);
 
 	useEffect(() => {
 		let live = true;
@@ -578,25 +542,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const onHubKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
 		const root = hubRef.current;
 		if (root === null) return;
-		if (event.key === "Tab") {
-			const focusables = [
-				...root.querySelectorAll<HTMLElement>(
-					'button:not(:disabled), input, [href], [tabindex]:not([tabindex="-1"])',
-				),
-			].filter((element) => element.offsetParent !== null);
-			const first = focusables[0];
-			const last = focusables.at(-1);
-			if (first === undefined || last === undefined) return;
-			const active = document.activeElement;
-			if (event.shiftKey && (active === first || !root.contains(active))) {
-				event.preventDefault();
-				last.focus();
-			} else if (!event.shiftKey && (active === last || !root.contains(active))) {
-				event.preventDefault();
-				first.focus();
-			}
-			return;
-		}
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			const listRows = [...root.querySelectorAll<HTMLElement>("[data-row]")];
 			if (listRows.length === 0) return;
@@ -616,263 +561,272 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	};
 
 	const hub = (
-		<div className={styles.backdrop}>
-			<div
-				aria-label="Models"
-				aria-modal="true"
-				className={styles.hub}
-				onKeyDown={onHubKeyDown}
-				ref={hubRef}
-				role="dialog"
-			>
-				<header className={styles.head}>
-					<span className={styles.title}>Models</span>
-					<input
-						aria-label={view.kind === "roles" ? "Search roles" : "Search models"}
-						className={styles.search}
-						onChange={(event) => setSearch(event.currentTarget.value)}
-						placeholder={view.kind === "roles" ? "Search roles…" : "Search models…"}
-						ref={searchRef}
-						type="search"
-						value={search}
-					/>
-					<span className={styles.count}>{total}</span>
-					<button aria-label="Close" className={styles.headClose} onClick={() => setOpen(false)} type="button">
-						×
-					</button>
-				</header>
-				<div className={styles.body}>
-					<nav className={styles.nav}>
-						<button
-							className={styles.navItem}
-							data-active={view.kind === "roles"}
-							onClick={() => show({ kind: "roles" })}
-							type="button"
-						>
-							<span>Roles</span>
-							<span>{counts.all}</span>
-						</button>
-						<button
-							className={styles.navItem}
-							data-active={view.kind === "all"}
-							onClick={() => show({ kind: "all" })}
-							type="button"
-						>
-							<span>All models</span>
-							<span>{modelTotal}</span>
-						</button>
-						<div className={styles.navHead}>Providers</div>
-						{allRows.map((row) => (
+		<Modal.Root onOpenChange={setOpen} open={open}>
+			<Modal.Portal>
+				<Modal.Backdrop className={styles.backdrop} />
+				<Modal.Viewport className={styles.viewport}>
+					<Modal.Popup
+						aria-label="Models"
+						className={styles.hub}
+						initialFocus={searchRef}
+						onKeyDown={onHubKeyDown}
+						ref={hubRef}
+					>
+						<header className={styles.head}>
+							<span className={styles.title}>Models</span>
+							<input
+								aria-label={view.kind === "roles" ? "Search roles" : "Search models"}
+								className={styles.search}
+								onChange={(event) => setSearch(event.currentTarget.value)}
+								placeholder={view.kind === "roles" ? "Search roles…" : "Search models…"}
+								ref={searchRef}
+								type="search"
+								value={search}
+							/>
+							<span className={styles.count}>{total}</span>
 							<button
-								className={styles.navItem}
-								data-active={view.kind === "provider" && view.provider === row.provider}
-								key={row.provider}
-								onClick={() => show({ kind: "provider", provider: row.provider })}
+								aria-label="Close"
+								className={styles.headClose}
+								onClick={() => setOpen(false)}
 								type="button"
 							>
-								<span>{row.name}</span>
-								<span>{row.models.length}</span>
+								×
 							</button>
-						))}
-					</nav>
-					<div className={styles.main}>
-						{view.kind === "roles" ? (
-							<>
-								<div className={styles.tabs}>
-									{tabButton("all", "All")}
-									{tabButton("chat", "Chat")}
-									{tabButton("kind", "Kinds")}
-								</div>
-								<div className={styles.rows}>
-									{groups.map((group) => (
-										<div key={group.label}>
-											<div className={styles.groupHead}>
-												<span>{group.label}</span>
-												<span>Model</span>
-												<span>Thinking</span>
-											</div>
-											{group.roles.map((role) => {
-												const usable =
-													role.enabled && role.kind === "chat" && choice(role, rows) !== undefined;
-												const active = role.name === selected;
-												return (
-													<button
-														aria-current={active ? "true" : undefined}
-														className={`${styles.row} ${role.enabled ? "" : styles.off}`}
-														data-active={active}
-														data-row=""
-														key={role.name}
-														onClick={() => {
-															setDetail(role.name);
-															if (usable) pick(role);
-														}}
-														title={
-															usable
-																? `Use the ${role.name} role for this conversation`
-																: role.kind === "kind"
-																	? `${role.name} is used on demand by its tools, not by a conversation`
-																	: undefined
-														}
-														type="button"
-													>
-														<span className={styles.name}>
-															{active ? (
-																<span aria-hidden="true" className={styles.check}>
-																	✓
+						</header>
+						<div className={styles.body}>
+							<nav className={styles.nav}>
+								<button
+									className={styles.navItem}
+									data-active={view.kind === "roles"}
+									onClick={() => show({ kind: "roles" })}
+									type="button"
+								>
+									<span>Roles</span>
+									<span>{counts.all}</span>
+								</button>
+								<button
+									className={styles.navItem}
+									data-active={view.kind === "all"}
+									onClick={() => show({ kind: "all" })}
+									type="button"
+								>
+									<span>All models</span>
+									<span>{modelTotal}</span>
+								</button>
+								<div className={styles.navHead}>Providers</div>
+								{allRows.map((row) => (
+									<button
+										className={styles.navItem}
+										data-active={view.kind === "provider" && view.provider === row.provider}
+										key={row.provider}
+										onClick={() => show({ kind: "provider", provider: row.provider })}
+										type="button"
+									>
+										<span>{row.name}</span>
+										<span>{row.models.length}</span>
+									</button>
+								))}
+							</nav>
+							<div className={styles.main}>
+								{view.kind === "roles" ? (
+									<>
+										<div className={styles.tabs}>
+											{tabButton("all", "All")}
+											{tabButton("chat", "Chat")}
+											{tabButton("kind", "Kinds")}
+										</div>
+										<div className={styles.rows}>
+											{groups.map((group) => (
+												<div key={group.label}>
+													<div className={styles.groupHead}>
+														<span>{group.label}</span>
+														<span>Model</span>
+														<span>Thinking</span>
+													</div>
+													{group.roles.map((role) => {
+														const usable =
+															role.enabled && role.kind === "chat" && choice(role, rows) !== undefined;
+														const active = role.name === selected;
+														return (
+															<button
+																aria-current={active ? "true" : undefined}
+																className={`${styles.row} ${role.enabled ? "" : styles.off}`}
+																data-active={active}
+																data-row=""
+																key={role.name}
+																onClick={() => {
+																	setDetail(role.name);
+																	if (usable) pick(role);
+																}}
+																title={
+																	usable
+																		? `Use the ${role.name} role for this conversation`
+																		: role.kind === "kind"
+																			? `${role.name} is used on demand by its tools, not by a conversation`
+																			: undefined
+																}
+																type="button"
+															>
+																<span className={styles.name}>
+																	{active ? (
+																		<span aria-hidden="true" className={styles.check}>
+																			✓
+																		</span>
+																	) : null}
+																	<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
+																	{role.cycle === undefined ? null : (
+																		<span className={styles.chip}>cycle {role.cycle}</span>
+																	)}
+																	{role.annotation === undefined ? null : (
+																		<span className={styles.annotation}>{role.annotation}</span>
+																	)}
 																</span>
-															) : null}
-															<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
-															{role.cycle === undefined ? null : (
-																<span className={styles.chip}>cycle {role.cycle}</span>
-															)}
-															{role.annotation === undefined ? null : (
-																<span className={styles.annotation}>{role.annotation}</span>
-															)}
-														</span>
-														<span className={styles.model}>{route(role)}</span>
-														<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
-														<span className={styles.desc}>{role.description}</span>
-													</button>
-												);
-											})}
+																<span className={styles.model}>{route(role)}</span>
+																<span className={styles.thinking}>{role.thinkingLevel ?? "—"}</span>
+																<span className={styles.desc}>{role.description}</span>
+															</button>
+														);
+													})}
+												</div>
+											))}
 										</div>
-									))}
-								</div>
-							</>
-						) : (
-							<>
-								<div className={styles.tabs}>
-									<span className={`${styles.tab} ${styles.tabStatic}`} data-active="true">
-										{view.kind === "provider"
-											? (allRows.find((row) => row.provider === view.provider)?.name ?? "Provider")
-											: "All models"}{" "}
-										{modelItems.length}
-									</span>
-								</div>
-								<div className={styles.rows}>
-									{modelGroups.length === 0 ? (
-										<div className={styles.groupHead}>
-											<span>No models</span>
+									</>
+								) : (
+									<>
+										<div className={styles.tabs}>
+											<span className={`${styles.tab} ${styles.tabStatic}`} data-active="true">
+												{view.kind === "provider"
+													? (allRows.find((row) => row.provider === view.provider)?.name ?? "Provider")
+													: "All models"}{" "}
+												{modelItems.length}
+											</span>
 										</div>
-									) : null}
-									{modelGroups.map((group) => (
-										<div key={group.row.provider}>
-											<div className={styles.groupHead}>
-												<span>{`${group.row.name} ${group.models.length}`}</span>
-												<span>Model</span>
-												<span>Context</span>
-											</div>
-											{group.models.map((model) => {
-												const modelId = modelKey(group.row, model);
-												const active =
-													current !== null &&
-													current !== undefined &&
-													current.provider === group.row.provider &&
-													current.model === model.model;
-												return (
-													<button
-														aria-current={active ? "true" : undefined}
-														className={styles.row}
-														data-active={active}
-														data-row=""
-														key={modelId}
-														onClick={() => pickModel(group.row, model)}
-														onFocus={() => setModelPicked(modelId)}
-														onMouseEnter={() => setModelPicked(modelId)}
-														type="button"
-													>
-														<span className={styles.name}>
-															{active ? (
-																<span aria-hidden="true" className={styles.check}>
-																	✓
+										<div className={styles.rows}>
+											{modelGroups.length === 0 ? (
+												<div className={styles.groupHead}>
+													<span>No models</span>
+												</div>
+											) : null}
+											{modelGroups.map((group) => (
+												<div key={group.row.provider}>
+													<div className={styles.groupHead}>
+														<span>{`${group.row.name} ${group.models.length}`}</span>
+														<span>Model</span>
+														<span>Context</span>
+													</div>
+													{group.models.map((model) => {
+														const modelId = modelKey(group.row, model);
+														const active =
+															current !== null &&
+															current !== undefined &&
+															current.provider === group.row.provider &&
+															current.model === model.model;
+														return (
+															<button
+																aria-current={active ? "true" : undefined}
+																className={styles.row}
+																data-active={active}
+																data-row=""
+																key={modelId}
+																onClick={() => pickModel(group.row, model)}
+																onFocus={() => setModelPicked(modelId)}
+																onMouseEnter={() => setModelPicked(modelId)}
+																type="button"
+															>
+																<span className={styles.name}>
+																	{active ? (
+																		<span aria-hidden="true" className={styles.check}>
+																			✓
+																		</span>
+																	) : null}
+																	<span>{model.name}</span>
 																</span>
-															) : null}
-															<span>{model.name}</span>
-														</span>
-														<span className={styles.model}>{model.model}</span>
-														<span className={styles.thinking}>
-															{model.contextWindow.toLocaleString()}
-														</span>
-													</button>
-												);
-											})}
+																<span className={styles.model}>{model.model}</span>
+																<span className={styles.thinking}>
+																	{model.contextWindow.toLocaleString()}
+																</span>
+															</button>
+														);
+													})}
+												</div>
+											))}
 										</div>
-									))}
-								</div>
-							</>
-						)}
-					</div>
-					<aside className={styles.detail}>
-						{view.kind === "roles" ? (
-							shownRole === undefined ? (
-								<div className={styles.muted}>Loading roles…</div>
-							) : (
-								<>
-									<RoleDetail
-										active={shownRole.name === selected}
-										key={shownRole.name}
-										models={rows}
-										onSaved={setCatalog}
-										role={shownRole}
-									/>
-									<div className={styles.muted}>Roles</div>
-									{roleChips}
-								</>
-							)
-						) : shownModel === undefined ? (
-							<div className={styles.muted}>No model selected.</div>
-						) : (
-							<>
-								<div className={styles.detailTitle}>{shownModel.model.name}</div>
-								<div
-									className={styles.detailName}
-								>{`${shownModel.row.provider}/${shownModel.model.model}`}</div>
-								<Fact label="Context" value={shownModel.model.contextWindow.toLocaleString()} />
-								<Fact
-									label="Price"
-									value={`$${shownModel.model.cost.input}/$${shownModel.model.cost.output} per M`}
-								/>
-								<Fact label="Reasoning" value={shownModel.model.reasoning ? "yes" : "no"} />
-								<Fact label="Provider" value={shownModel.row.name} />
-								<Fact
-									label="Thinking"
-									value={
-										shownModel.model.reasoning
-											? current !== null &&
-												current !== undefined &&
-												current.provider === shownModel.row.provider &&
-												current.model === shownModel.model.model
-												? current.thinking
-												: thinkingFor(shownModel.model)
-											: "off"
-									}
-								/>
-								<div className={styles.muted}>Roles</div>
-								{roleChips}
-							</>
-						)}
-					</aside>
-				</div>
-				<footer className={styles.foot}>
-					<span className={styles.muted}>
-						{view.kind === "roles"
-							? shownRole === undefined
-								? ""
-								: shownRole.kind === "kind"
-									? `${shownRole.description.replace(/\.$/, "")} · Used on demand by its tools, not by a conversation`
-									: shownRole.description
-							: shownModel === undefined
-								? ""
-								: `${shownModel.model.name} · ${shownModel.row.name}`}
-					</span>
-					<div className={styles.footRight}>
-						<button className={styles.action} onClick={() => setOpen(false)} type="button">
-							Close
-						</button>
-					</div>
-				</footer>
-			</div>
-		</div>
+									</>
+								)}
+							</div>
+							<aside className={styles.detail}>
+								{view.kind === "roles" ? (
+									shownRole === undefined ? (
+										<div className={styles.muted}>Loading roles…</div>
+									) : (
+										<>
+											<RoleDetail
+												active={shownRole.name === selected}
+												key={shownRole.name}
+												models={rows}
+												onSaved={setCatalog}
+												role={shownRole}
+											/>
+											<div className={styles.muted}>Roles</div>
+											{roleChips}
+										</>
+									)
+								) : shownModel === undefined ? (
+									<div className={styles.muted}>No model selected.</div>
+								) : (
+									<>
+										<div className={styles.detailTitle}>{shownModel.model.name}</div>
+										<div
+											className={styles.detailName}
+										>{`${shownModel.row.provider}/${shownModel.model.model}`}</div>
+										<Fact label="Context" value={shownModel.model.contextWindow.toLocaleString()} />
+										<Fact
+											label="Price"
+											value={`$${shownModel.model.cost.input}/$${shownModel.model.cost.output} per M`}
+										/>
+										<Fact label="Reasoning" value={shownModel.model.reasoning ? "yes" : "no"} />
+										<Fact label="Provider" value={shownModel.row.name} />
+										<Fact
+											label="Thinking"
+											value={
+												shownModel.model.reasoning
+													? current !== null &&
+														current !== undefined &&
+														current.provider === shownModel.row.provider &&
+														current.model === shownModel.model.model
+														? current.thinking
+														: thinkingFor(shownModel.model)
+													: "off"
+											}
+										/>
+										<div className={styles.muted}>Roles</div>
+										{roleChips}
+									</>
+								)}
+							</aside>
+						</div>
+						<footer className={styles.foot}>
+							<span className={styles.muted}>
+								{view.kind === "roles"
+									? shownRole === undefined
+										? ""
+										: shownRole.kind === "kind"
+											? `${shownRole.description.replace(/\.$/, "")} · Used on demand by its tools, not by a conversation`
+											: shownRole.description
+									: shownModel === undefined
+										? ""
+										: `${shownModel.model.name} · ${shownModel.row.name}`}
+							</span>
+							<div className={styles.footRight}>
+								<button className={styles.action} onClick={() => setOpen(false)} type="button">
+									Close
+								</button>
+							</div>
+						</footer>
+					</Modal.Popup>
+				</Modal.Viewport>
+			</Modal.Portal>
+		</Modal.Root>
 	);
 
 	return (
@@ -891,7 +845,7 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				{current?.thinking === undefined ? null : <span className={styles.level}>{current.thinking}</span>}
 				<span className={styles.chevron}>▾</span>
 			</button>
-			{open ? createPortal(hub, document.body) : null}
+			{hub}
 		</>
 	);
 }
