@@ -6,7 +6,7 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import { arr, bool, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-roam/v1";
 import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type Catalog, readCatalog, recordUsage } from "./catalog.ts";
+import { type Catalog, readCatalog } from "./catalog.ts";
 import { choice, type ModelsLike } from "./route.ts";
 
 export { choice } from "./route.ts";
@@ -52,7 +52,7 @@ export function roleRoute(role: string, catalog: Catalog): { readonly route: Rol
 	const wanted = role.trim().toLowerCase();
 	const found = catalog.roles.find((item) => item.name === wanted);
 	if (found === undefined) return { error: `no role named ${role}` };
-	if (!found.enabled) return { error: `role ${role} is disabled on the Role stats page` };
+	if (!found.enabled) return { error: `role ${role} is disabled in ~/.config/pi/roles.json` };
 	return {
 		route: {
 			name: found.name,
@@ -64,7 +64,7 @@ export function roleRoute(role: string, catalog: Catalog): { readonly route: Rol
 }
 
 /** The wrapper: the primary spawn, then one retry with the fallback if the model was refused. */
-export function spawnWithFallback(session?: string) {
+export function spawnWithFallback() {
 	return defineTool({
 		name: "role_spawn_with_fallback",
 		description:
@@ -108,18 +108,6 @@ export function spawnWithFallback(session?: string) {
 					model: choice(fallback, thinking, api.models as unknown as ModelsLike),
 				} as unknown as never;
 				result = await api.executeTool(NATIVE_SPAWN, retry, context, { wait: true });
-			}
-			if (roleName !== undefined) {
-				try {
-					recordUsage({
-						role: roleName,
-						via: "spawn",
-						...(session === undefined ? {} : { session }),
-						...(api.conversationId === undefined ? {} : { conversation: String(api.conversationId) }),
-					});
-				} catch {
-					// Statistics are best effort: a failed write never fails a spawn.
-				}
 			}
 			const value = result.structuredOutput;
 			const diagnostics = result.diagnostics

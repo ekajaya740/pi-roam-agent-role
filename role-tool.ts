@@ -104,7 +104,7 @@ export function taskAnswer(catalog: Catalog, task: string, models: ModelsLike, c
 			...described,
 			...(role.enabled
 				? {}
-				: { note: `role ${role.name} is disabled on the Role stats page, so no role is used for this task` }),
+				: { note: `role ${role.name} is disabled in ~/.config/pi/roles.json, so no role is used for this task` }),
 			current: here,
 		};
 	}

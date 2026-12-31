@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0]
+
+### Changed
+
+- The Role stats app is removed: no **Role stats** page, no tile on Home, no **Role stats…** command and no usage
+  statistics (uses are no longer recorded to `roles.usage.jsonl`). Roles are listed, applied and edited in the
+  composer's **Models** hub; the plugin's server keeps only the catalog and role-model routes, and the disabled list
+  stays in `~/.config/pi/roles.json`.
+
 ## [0.12.6]
 
 ### Fixed

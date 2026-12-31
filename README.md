@@ -2,16 +2,14 @@
 
 omp's model roles for Pi Roam: named routing slots for chat turns, subagents and specialized work.
 
-The Role stats page lists the roles omp knows: **All 16**, **Chat 11**, **Kinds 5**, each with its model and thinking
-level, a task lookup, the on/off switches and the usage statistics. **Edit** on a role (or **New role**) opens the
-editor where a person sets the model and thinking level the role routes to — picked from the models offered here, or
-**No model** for auto — and writes `~/.config/pi/roles/<name>.md` (a bundled role is copied to the user layer first).
-This is the one place model routing is set: other plugins, like Roster, only name roles. It is its own app: open it from the **Role stats**
-tile on Home or the command menu's **Role stats…** command (found by "stats", "statistics", "roles" and "usage").
+Roles are listed and edited in the composer's **Models** hub: it shows the roles omp knows (**All 16**, **Chat 11**,
+**Kinds 5**) with their model and thinking level, and picking a role selects it for the conversation. Its role detail
+column edits the role's model and thinking level — picked from the models offered here, or **No model** for auto —
+and writes `~/.config/pi/roles/<name>.md` (a bundled role is copied to the user layer first). This is the one place
+model routing is set: other plugins, like Roster, only name roles. The composer's model chip opens the hub (below).
 
 Roles are routing slots, used on demand: the agent asks `role_for_task` which role a task uses and spawns a subagent
-at that role with `role_spawn_with_fallback`; nothing is "switched" to a role by hand. The composer's model chip
-opens the Models hub (below).
+at that role with `role_spawn_with_fallback`.
 
 ## Roles
 
@@ -66,7 +64,7 @@ thinkingLevel: auto          # optional
 - `~/.config/pi/roles.catalog.json` — the resolved catalog, read by other plugins as a file contract.
 - `~/.config/pi/skills/pi-roam-roles/roles/SKILL.md` — the roles index skill.
 
-A user role overrides a bundled role of the same name. The plugin refreshes the catalog, skill and page whenever a
+A user role overrides a bundled role of the same name. The plugin refreshes the catalog and the skill whenever a
 file or the disabled list changes. Files are machine-local: a session on another machine sees the roles installed
 there.
 
@@ -119,33 +117,8 @@ The `role_for_task` tool answers which role a task uses and whether that role's 
   you can check which role is in effect.
 - Omit `task` to list every role's route.
 
-The Role stats page has the same lookup in a box above the tabs: type a task and it names the role, its model and its
-thinking level.
-
 `role_spawn_with_fallback` takes a `role` name beside `model`: it reads the role's model, fallback model and thinking
 level from the catalog, refuses a disabled role, and answers the `role` and `model` it used beside `retried`.
-
-## Usage statistics
-
-The plugin records each time a role is used:
-
-- a subagent spawned with `role_spawn_with_fallback` given a `role` (`spawn`),
-- a direct model picked in the Models hub (`model`, counted under `provider/model`),
-- a model change made outside the hub (`session`).
-
-Earlier versions also recorded role picks from the hub (`picker`); those lines stay in the file and are summarized the
-same way. Each use is one JSON line appended to `~/.config/pi/roles.usage.jsonl` (`PI_ROAM_ROLES_USAGE` overrides the
-path): `at`, `role` (or `model`), `via`, and where it happened: `session` (the session's id) and `conversation`. The
-Role stats page has a **Usage** tab with two views:
-
-- **By role**: every used role, busiest first, with its uses, the number of sessions it was used in, its last use and
-  how it was used;
-- **By session**: every session that used a role, most recently used first, named from the session (a use recorded
-  before sessions were kept, or without one, sits under "Session not recorded"), with the roles it used busiest first,
-  each role's uses and how it was used.
-
-The tab also has a **Clear statistics** button; every role row in the All/Chat/Kinds tabs shows its use count.
-Statistics are machine-local, like the role files, and best effort: a failed write never stops a pick or a spawn.
 
 ## Fallback models
 
@@ -179,7 +152,7 @@ git clone https://github.com/ekajaya740/pi-roam-agent-role
 pi-roam plugin install ./pi-roam-agent-role
 ```
 
-During development: `pi-roam plugin install ~/Documents/01-Projects/pi-roam-agent-role`.
+During development: `pi-roam plugin install ~/Projects/pi-roam-agent-role`.
 
 ## Develop
 
@@ -188,10 +161,8 @@ npm install --ignore-scripts
 npm run format
 npm run check
 npm test
-npm run test:page
 ```
 
-`npm run check` runs TypeScript, Biome and `pi-roam plugin check`. `npm run test:page` opens the Role stats page in Chromium
-(a phone's viewport) and needs a Chromium (`CHROMIUM_BIN`, else Chrome or Chromium on the `PATH`).
+`npm run check` runs TypeScript, Biome and `pi-roam plugin check`.
 
 See [CREDITS.md](./CREDITS.md).

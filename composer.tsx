@@ -9,8 +9,6 @@ import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Command,
-	homePath,
-	navigate,
 	SmartToyIcon,
 	useAction,
 	useCommand,
@@ -27,7 +25,7 @@ import {
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { CATALOG_PATH, MODEL_PATH, RoleApp, STATS_PATH } from "./contract.ts";
+import { CATALOG_PATH, MODEL_PATH } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isModelCommand, MODEL_COMMAND, MODEL_INSERT } from "./model-command.ts";
 import { rolePlugin } from "./plugin.ts";
@@ -40,20 +38,6 @@ export const ModelCommand: Command = {
 	searchTerms: [messages.message("modelSearch"), messages.message("roleSearch")],
 	icon: SmartToyIcon,
 	keys: ["alt+m"],
-};
-
-/** Role stats…: opens the Role stats page (the catalog, its toggles and the usage statistics); found by "stats",
- * "statistics", "usage" and "roles". */
-export const RolesCommand: Command = {
-	id: rolePlugin.id("roles"),
-	title: messages.message("app"),
-	searchTerms: [
-		messages.message("statistics"),
-		messages.message("usage"),
-		messages.message("roles"),
-		messages.message("app"),
-	],
-	icon: SmartToyIcon,
 };
 
 /** A hold reading no member: only what the reader may do. */
@@ -88,39 +72,6 @@ function ModelSource({ query, where, report }: TextSourceProps) {
 		report({ query, items, done: known });
 	}, [query, report, opens, known, hint]);
 	return null;
-}
-
-/** Where a use happened: the session and its conversation, when the composer knows them. */
-function place(
-	session: string | undefined,
-	conversation: string | undefined,
-): { readonly session?: string; readonly conversation?: string } {
-	return {
-		...(session === undefined ? {} : { session }),
-		...(conversation === undefined ? {} : { conversation }),
-	};
-}
-
-/** Records one use for the Roles page's statistics; best effort and never awaited. */
-function recordUse(use: {
-	readonly role?: string;
-	readonly model?: string;
-	readonly via: string;
-	readonly session?: string;
-	readonly conversation?: string;
-}): void {
-	void fetch(STATS_PATH, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(use),
-	}).then(
-		(response) => {
-			if (!response.ok) console.error(`pi-roam-agent-role: recording a use failed: ${response.status}`);
-		},
-		(error: unknown) => {
-			console.error("pi-roam-agent-role: recording a use failed", error);
-		},
-	);
 }
 
 /** The roles whose model and thinking level are `model`'s: what a model in effect routes to. */
@@ -243,8 +194,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const narrow = useNarrowViewport();
 	const session = where.session;
 	const conversation = where.conversation;
-	const sessionId = session === undefined ? undefined : String(session);
-	const conversationId = conversation === undefined ? undefined : String(conversation);
 	const agent = useSessionAgent(session ?? ("" as never), ["model", "settings"]);
 	const configure = agent.kind === "ready" ? agent.held.can.configure : undefined;
 	const action = useAction(configure);
@@ -265,8 +214,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 	const hubRef = useRef<HTMLDivElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
 	const wasOpen = useRef(false);
-	// The model this composer last recorded a use for: a change to another one is a use made outside the hub too.
-	const recorded = useRef<string>("");
 	const key = `pi-roam-role:${session ?? ""}:${conversation ?? ""}`;
 	useEffect(() => {
 		try {
@@ -321,24 +268,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		agent.kind === "ready"
 			? (settings?.find((setting) => setting.conversation === conversation)?.model ?? agent.held.data.model)
 			: undefined;
-	const signature =
-		current === undefined || current === null ? "" : `${current.provider}/${current.model}/${current.thinking}`;
-	const currentModelKey = current === undefined || current === null ? "" : `${current.provider}/${current.model}`;
-	const matchedKey = rolesOfModel(roles, rows, current).join(",");
-	useEffect(() => {
-		if (!canPickRef.current || signature === "") return;
-		const before = recorded.current;
-		recorded.current = signature;
-		// The first model seen is where the conversation already was, not a use; a later change is one, whichever way it
-		// was made (the hub, `/model`, Change model…, another device).
-		if (before === "" || before === signature) return;
-		const [role] = matchedKey === "" ? [] : matchedKey.split(",");
-		recordUse({
-			...(role !== undefined ? { role } : { model: currentModelKey }),
-			via: "session",
-			...place(sessionId, conversationId),
-		});
-	}, [signature, matchedKey, currentModelKey, sessionId, conversationId]);
 	const same = (role: Role | undefined): boolean => {
 		if (role === undefined) return false;
 		const target = choice(role, rows);
@@ -407,9 +336,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 				}
 			: undefined,
 	);
-	// Role stats…: the command menu's way to the Role stats page (the role catalog and the usage statistics).
-	useCommand(RolesCommand, () => navigate(homePath([], RoleApp)));
-
 	if (session === undefined || conversation === undefined || configure === undefined) return null;
 
 	/** Remembers the role this conversation runs at (the one the model and level match), per conversation. */
@@ -431,8 +357,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		const model = { ...target, thinking: thinkingOf(role.thinkingLevel) };
 		remember(role.name);
 		action.run((ctx) => configure.setModel({ conversation, model }, ctx));
-		recorded.current = `${model.provider}/${model.model}/${model.thinking}`;
-		recordUse({ role: role.name, via: "picker", ...place(sessionId, conversationId) });
 	};
 
 	const pickModel = (row: Rows[number], model: ModelInfo) => {
@@ -450,12 +374,6 @@ export function RolePicker({ where }: ComposerButtonProps) {
 		const active = picked !== undefined && matched.includes(picked) ? picked : matched[0];
 		remember(active);
 		action.run((ctx) => configure.setModel({ conversation, model: modelChoice }, ctx));
-		recorded.current = `${row.provider}/${model.model}/${thinking}`;
-		recordUse(
-			active === undefined
-				? { model: `${row.provider}/${model.model}`, via: "model", ...place(sessionId, conversationId) }
-				: { role: active, via: "picker", ...place(sessionId, conversationId) },
-		);
 	};
 
 	const show = (next: View) => {

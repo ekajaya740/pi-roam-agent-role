@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-agent-role",
-	"version": "0.12.6",
-	"description": "omp's model roles for Pi Roam, with a role hub and role stats",
+	"version": "0.13.0",
+	"description": "omp's model roles for Pi Roam, with a Models hub in the composer",
 	"keywords": [
 		"pi-roam-plugin"
 	],
@@ -26,8 +26,7 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=240000 --test-force-exit \"test/page/*.test.ts\""
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\""
 	},
 	"repository": "github:ekajaya740/pi-roam-agent-role"
 }

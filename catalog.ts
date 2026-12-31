@@ -1,21 +1,10 @@
 // The role catalog: files are canonical, both layers are read on every change, and the resolved catalog is written for
 // consumers that must not import this plugin (the persistent plugin reads the artifact as a file contract).
-import {
-	appendFileSync,
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { type Finding, parseFrontmatter, type Role, toRole } from "./format.ts";
-import { parseUsage, summarize, type UsageEvent, type UsageSummary, usageLine } from "./stats.ts";
 
 export type Catalog = {
 	readonly format: 1;
@@ -43,7 +32,6 @@ export const paths = {
 	root: process.env.PI_ROAM_ROLES_DIR ?? join(HOME, ".config", "pi", "roles"),
 	settings: process.env.PI_ROAM_ROLES_SETTINGS ?? join(HOME, ".config", "pi", "roles.json"),
 	catalog: process.env.PI_ROAM_ROLES_CATALOG ?? join(HOME, ".config", "pi", "roles.catalog.json"),
-	usage: process.env.PI_ROAM_ROLES_USAGE ?? join(HOME, ".config", "pi", "roles.usage.jsonl"),
 	skill:
 		process.env.PI_ROAM_ROLES_SKILL ?? join(HOME, ".config", "pi", "skills", "pi-roam-roles", "roles", "SKILL.md"),
 };
@@ -296,7 +284,8 @@ role has no model; the subagent then inherits the caller's.
 
 ${roles.length === 0 ? "No roles are enabled." : lines.join("\n")}
 
-If a role you want is missing, ask the person to enable it on the Role stats page.
+If a role you want is missing, ask the person to add a role file or remove its name from the disabled list in
+\`~/.config/pi/roles.json\`.
 `;
 }
 
@@ -326,50 +315,6 @@ export function refresh(): Catalog {
 	writeSkill(catalog);
 	removeStaleSkill();
 	return catalog;
-}
-
-/** Every recorded role use, oldest first; an absent file is none. */
-export function readUsage(): UsageEvent[] {
-	if (!existsSync(paths.usage)) return [];
-	try {
-		return parseUsage(readFileSync(paths.usage, "utf8"));
-	} catch {
-		return [];
-	}
-}
-
-/** Records one role use, appended to the usage file; answers the event as written. */
-export function recordUsage(use: {
-	readonly role: string | null;
-	readonly via: string;
-	readonly model?: string;
-	readonly session?: string;
-	readonly conversation?: string;
-}): UsageEvent {
-	const event: UsageEvent = {
-		at: new Date().toISOString(),
-		role: use.role,
-		via: use.via,
-		...(use.model === undefined ? {} : { model: use.model }),
-		...(use.session === undefined ? {} : { session: use.session }),
-		...(use.conversation === undefined ? {} : { conversation: use.conversation }),
-	};
-	mkdirSync(dirname(paths.usage), { recursive: true });
-	appendFileSync(paths.usage, usageLine(event));
-	return event;
-}
-
-/** The uses per role: every role in the catalog, unused ones with 0, busiest first. */
-export function usageSummary(): UsageSummary {
-	return summarize(
-		readUsage(),
-		readCatalog().roles.map((role) => role.name),
-	);
-}
-
-/** Empties the usage file. */
-export function clearUsage(): void {
-	if (existsSync(paths.usage)) rmSync(paths.usage, { force: true });
 }
 
 /** A role file's mtime, or zero when it is gone. */

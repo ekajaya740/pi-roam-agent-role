@@ -2,7 +2,7 @@
 // uses from the role files. The plugin is copied to a folder outside this repository: a plugin root here would hold
 // this repository's node_modules, which the plugin build refuses to read from.
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, it } from "node:test";
@@ -32,7 +32,6 @@ const dirs = {
 	PI_ROAM_ROLES_DIR: join(root, "roles"),
 	PI_ROAM_ROLES_SETTINGS: join(root, "roles.json"),
 	PI_ROAM_ROLES_CATALOG: join(root, "roles.catalog.json"),
-	PI_ROAM_ROLES_USAGE: join(root, "roles.usage.jsonl"),
 	PI_ROAM_ROLES_SKILL: join(root, "skills", "pi-roam-roles", "roles", "SKILL.md"),
 	PI_ROAM_ROLES_BUNDLED: join(plugin, "roles"),
 };
@@ -69,22 +68,4 @@ it("the agent is offered role_for_task and it answers the role a task uses", asy
 	assert.equal(answer.model, "acme/deepseek-v4");
 	assert.equal(answer.thinking, "low");
 	assert.equal((answer.route as Record<string, unknown>).available, false);
-});
-
-it("a role spawned with the wrapper records the use under this session", async () => {
-	h.respond([
-		fauxAssistantMessage([fauxToolCall("role_spawn_with_fallback", { name: "helper", role: "commit", task: "x" })], {
-			stopReason: "toolUse",
-		}),
-		fauxAssistantMessage([fauxText("Done.")]),
-	]);
-	assert.equal((await h.ask("Spawn a helper at commit.", context)).status, "done");
-	const events = readFileSync(dirs.PI_ROAM_ROLES_USAGE, "utf8")
-		.trim()
-		.split("\n")
-		.map((line) => JSON.parse(line) as Record<string, unknown>);
-	const spawned = events.find((event) => event.role === "commit");
-	assert.equal(spawned?.via, "spawn");
-	assert.equal(spawned?.session, String(h.session));
-	assert.equal(typeof spawned?.conversation, "string");
 });
