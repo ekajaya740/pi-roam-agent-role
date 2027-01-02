@@ -573,6 +573,27 @@
 	.row[data-active="true"] {
 		background: color-mix(in srgb, var(--semantic-color-background-fill-primary) 12%, transparent);
 	}
+	/* The selected role's detail as the list's own screen: a phone has no detail column, so a tap on a role opens its
+	   description, model and thinking editor and the role chips here, with a Back button to the list. */
+	.phoneDetail {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		flex: 1 1 auto;
+		min-height: 0;
+		padding: 12px;
+		overflow-y: auto;
+	}
+	.back {
+		align-self: flex-start;
+		padding: 8px 12px;
+		color: var(--semantic-color-text-primary);
+		background: transparent;
+		border: 1px solid var(--semantic-color-border-primary);
+		border-radius: var(--semantic-dimension-radius-small);
+		cursor: pointer;
+		font: inherit;
+	}
 }
 
 /*

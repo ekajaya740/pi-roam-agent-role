@@ -13,6 +13,14 @@
   refused) the chip draws nothing and Pi's own pickers stay. **`/model`** and the **Model…** command work there as
   well, and so does the start screen's own model picker, untouched, whenever the chip is not showing.
 
+### Fixed
+
+- The Models hub no longer loses a role's detail on a phone: the detail column is hidden at phone widths, so the
+  selected role's description, its **Model and thinking** editor and the role chips were out of reach there. A tap on
+  a role row now opens the role's detail as the Roles view's own screen (its description, meta, the model and thinking
+  picker and **Save**, and the role chips), with a **‹ Roles** button back to the list; the hub's modes and closing it
+  return to the list as before.
+
 ## [0.13.3]
 
 ### Fixed

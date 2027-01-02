@@ -654,6 +654,9 @@ function ModelsHub({
 	const [detail, setDetail] = useState<string | undefined>();
 	const [view, setView] = useState<View>({ kind: "roles" });
 	const [modelPicked, setModelPicked] = useState<string | undefined>();
+	// A phone has no detail column: a role row's tap applies the role and opens its detail as the list's own screen.
+	const narrow = useNarrowViewport();
+	const [phoneDetail, setPhoneDetail] = useState(false);
 	const hubRef = useRef<HTMLDivElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
 	const wasOpen = useRef(false);
@@ -665,6 +668,7 @@ function ModelsHub({
 		}
 		if (wasOpen.current) {
 			wasOpen.current = false;
+			setPhoneDetail(false);
 			trigger.current?.focus();
 		}
 	}, [open, trigger]);
@@ -676,11 +680,13 @@ function ModelsHub({
 		setView(next);
 		setSearch("");
 		setModelPicked(undefined);
+		setPhoneDetail(false);
 	};
 	const selectRole = (name: string) => {
 		setView({ kind: "roles" });
 		setSearch("");
 		setDetail(name);
+		if (narrow) setPhoneDetail(true);
 	};
 
 	const chat = all.filter((role) => role.kind === "chat");
@@ -688,16 +694,17 @@ function ModelsHub({
 	// Every role's place in the cycle order: the role files' own `cycle` numbers first (default 1, smol 2), then the
 	// rest in catalog order (chat roles, then kind roles), numbered on from there — so every role shows a cycle.
 	const cycleOf = new Map<string, number>();
-	[...all]
+	for (const [index, role] of [...all]
 		.sort((left, right) => {
 			const a = left.cycle ?? Number.POSITIVE_INFINITY;
 			const b = right.cycle ?? Number.POSITIVE_INFINITY;
 			if (a !== b) return a - b;
 			return all.indexOf(left) - all.indexOf(right);
 		})
-		.forEach((role, index) => {
-			cycleOf.set(role.name, role.cycle ?? index + 1);
-		});
+
+		.entries()) {
+		cycleOf.set(role.name, role.cycle ?? index + 1);
+	}
 	const matches = (role: Role) =>
 		search.trim() === "" ||
 		`${role.name} ${role.description} ${role.annotation ?? ""}`.toLowerCase().includes(search.toLowerCase());
@@ -773,6 +780,27 @@ function ModelsHub({
 			))}
 		</div>
 	);
+
+	// The selected role's detail: the description, the model and thinking editor and the role chips. On a desktop it
+	// sits in the hub's detail column; on a phone it is the Roles view's own screen (the detail column is hidden there).
+	const roleDetail =
+		shownRole === undefined ? (
+			<div className={styles.muted}>Loading roles…</div>
+		) : (
+			<>
+				<RoleDetail
+					active={shownRole.name === active}
+					activeLabel={activeLabel}
+					cycle={cycleOf.get(shownRole.name) ?? shownRole.cycle}
+					key={shownRole.name}
+					models={rows}
+					onSaved={onSaved}
+					role={shownRole}
+				/>
+				<div className={styles.muted}>Roles</div>
+				{roleChips}
+			</>
+		);
 
 	const onHubKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
 		const root = hubRef.current;
@@ -863,7 +891,14 @@ function ModelsHub({
 								))}
 							</nav>
 							<div className={styles.main}>
-								{view.kind === "roles" ? (
+								{narrow && phoneDetail && view.kind === "roles" ? (
+									<div className={styles.phoneDetail}>
+										<button className={styles.back} onClick={() => setPhoneDetail(false)} type="button">
+											‹ Roles
+										</button>
+										{roleDetail}
+									</div>
+								) : view.kind === "roles" ? (
 									<>
 										<div className={styles.tabs}>
 											{tabButton("all", "All")}
@@ -892,6 +927,7 @@ function ModelsHub({
 																onClick={() => {
 																	setDetail(role.name);
 																	if (usable) onPickRole(role);
+																	if (narrow) setPhoneDetail(true);
 																}}
 																title={
 																	usable
@@ -910,7 +946,7 @@ function ModelsHub({
 																	) : null}
 																	<span>{role.name.charAt(0).toUpperCase() + role.name.slice(1)}</span>
 																	<span className={styles.chip}>
-																		{"cycle " + String(cycleOf.get(role.name) ?? role.cycle ?? "—")}
+																		{`cycle ${String(cycleOf.get(role.name) ?? role.cycle ?? "—")}`}
 																	</span>
 																	{role.annotation === undefined ? null : (
 																		<span className={styles.annotation}>{role.annotation}</span>
@@ -991,23 +1027,7 @@ function ModelsHub({
 							</div>
 							<aside className={styles.detail}>
 								{view.kind === "roles" ? (
-									shownRole === undefined ? (
-										<div className={styles.muted}>Loading roles…</div>
-									) : (
-										<>
-											<RoleDetail
-												active={shownRole.name === active}
-												activeLabel={activeLabel}
-												cycle={cycleOf.get(shownRole.name) ?? shownRole.cycle}
-												key={shownRole.name}
-												models={rows}
-												onSaved={onSaved}
-												role={shownRole}
-											/>
-											<div className={styles.muted}>Roles</div>
-											{roleChips}
-										</>
-									)
+									roleDetail
 								) : shownModel === undefined ? (
 									<div className={styles.muted}>No model selected.</div>
 								) : (
@@ -1177,7 +1197,7 @@ function RoleDetail({
 			<div className={styles.roleMeta}>
 				{role.annotation === undefined ? null : <span>{role.annotation}</span>}
 				<span>{role.kind === "chat" ? "Chat role" : "Kind role"}</span>
-				{cycle === undefined ? null : <span>{"cycle " + cycle}</span>}
+				{cycle === undefined ? null : <span>{`cycle ${cycle}`}</span>}
 			</div>
 			{role.thinkingLevel === undefined ||
 			role.thinkingLevel === "auto" ||

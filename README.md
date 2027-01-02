@@ -76,6 +76,10 @@ the sidebar, the list in the middle (All / Chat / Kinds tabs for roles; models w
 selected item on the right. Picking a role or a model applies it at once and leaves the dialog open (close with Close,
 Escape, the phone × or a click outside).
 
+On a phone the hub fills the screen, the sidebar becomes a strip across the top and the detail column becomes a
+screen of its own: a tap on a role row opens the role's detail (its description, the model and thinking editor and the
+role chips) with a **‹ Roles** button back to the list.
+
 - **Roles**: the detail column shows and edits the selected role — its description, annotation, kind and cycle, an
   **Active — this conversation** badge while it is the conversation's role, and the **Model and thinking** picker
   (an offered model or No model, and the thinking level); **Save** writes the role file.
