@@ -455,7 +455,9 @@ export function RolePicker({ where }: ComposerButtonProps) {
 			if (a !== b) return a - b;
 			return all.indexOf(left) - all.indexOf(right);
 		})
-		.forEach((role, index) => cycleOf.set(role.name, role.cycle ?? index + 1));
+		.forEach((role, index) => {
+			cycleOf.set(role.name, role.cycle ?? index + 1);
+		});
 	const matches = (role: Role) =>
 		search.trim() === "" ||
 		`${role.name} ${role.description} ${role.annotation ?? ""}`.toLowerCase().includes(search.toLowerCase());
