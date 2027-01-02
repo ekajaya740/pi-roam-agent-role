@@ -98,7 +98,7 @@ A role is read when a task needs it, never picked for a conversation:
 - `role_for_task` answers which role a task uses (by name, annotation, description phrase or words), its model,
   thinking level and fallback model, and whether this session's providers offer that model.
 - `role_spawn_with_fallback` spawns a subagent at a role's route, retrying once with the role's fallback model when Pi
-  refuses the primary one.
+  refuses the primary one or its provider fails on it (rate limited, busy, rejected or unavailable).
 - Kind roles (`image`, `web`, `speech`, `dictation`, `judge`) are read by the plugins that use those models.
 
 The roles skill (`~/.config/pi/skills/pi-roam-roles/roles/SKILL.md`) lists the enabled roles and their routes, so an
@@ -142,8 +142,10 @@ becomes `fallbackModel` in `roles.catalog.json` and in the roles skill. A destin
 model id and changes only the provider, as omp does.
 
 The plugin also exposes `role_spawn_with_fallback`, a direct tool that delegates to the native subagent spawn and
-retries once with the fallback model when Pi refuses the primary one. It resolves a provider display name to its id
-and passes the native answer through, adding `retried`.
+retries once with the fallback model when the model fails: Pi refuses the primary one as not offered, or its provider
+rate limits, busies, rejects or loses it (a 429, a 400 `upstream_rejected_request`, a 5xx). A bad request or a bad
+credential is not retried. It resolves a provider display name to its id and passes the native answer through, adding
+`retried`.
 
 ## Install
 

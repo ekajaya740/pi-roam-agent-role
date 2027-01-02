@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.3]
+
+### Fixed
+
+- `role_spawn_with_fallback` also retries once with the fallback model when the primary model's provider fails on the
+  model: a rate limit (429), a busy or unavailable upstream (5xx), or the router rejecting the request for that model
+  (`upstream_rejected_request`). Before, it only retried when Pi refused the model as not offered, so a provider that
+  rate limited or rejected the model ended the spawn with no fallback. A bad request or a bad credential is still not
+  retried.
+
 ## [0.13.2]
 
 ### Changed
